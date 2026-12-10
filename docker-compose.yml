@@ -14,7 +14,9 @@ services:
       - "${POSTGRES_PORT:-5433}:5432"   # máy bạn:5433 -> container:5432
     volumes:
       - pgdata:/var/lib/postgresql/data              # dữ liệu sống sót khi tắt container
-      - ./docker/postgres/init:/docker-entrypoint-initdb.d/zz-wildverse:ro
+      # Postgres chỉ chạy FILE .sql/.sh nằm trực tiếp trong /docker-entrypoint-initdb.d/
+      # (bỏ qua thư mục con), nên gắn từng file. Tiền tố 20- để chạy sau 10_postgis.sh.
+      - ./docker/postgres/init/01-extensions.sql:/docker-entrypoint-initdb.d/20-wildverse-extensions.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
