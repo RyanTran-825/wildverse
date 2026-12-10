@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
 
     app_env: str = "local"
-    database_url: str = "postgresql+psycopg://wildverse:wildverse@localhost:5433/wildverse"
+    database_url: str = "postgresql+psycopg://wildverse:wildverse@localhost:5434/wildverse"
     cors_origins: str = "http://localhost:3000"
 
     @property

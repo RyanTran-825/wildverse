@@ -91,7 +91,7 @@ Kết quả phải có `postgis`, `vector`, `pg_trgm`.
 - **Image** là bản thiết kế (`docker/postgres/Dockerfile`), **container** là bản đang chạy.
   Mình build image từ `postgis/postgis` rồi cài thêm `pgvector`.
 - **Volume `pgdata`** giữ dữ liệu khi tắt container. `docker compose down -v` mới xóa dữ liệu.
-- **Cổng 5433:5432**: Postgres trong container nghe ở 5432, máy bạn truy cập qua 5433 để
+- **Cổng 5434:5432**: Postgres trong container nghe ở 5432, máy bạn truy cập qua 5434 để
   không đụng Postgres cài sẵn (nếu có).
 - **3 extension**: `postgis` cho bản đồ, `vector` cho embedding (tìm loài tương tự, RAG),
   `pg_trgm` cho tìm kiếm gần đúng theo tên.

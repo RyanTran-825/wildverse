@@ -11,11 +11,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"   # máy bạn:5433 -> container:5432
+      - "${POSTGRES_PORT:-5434}:5432"   # máy bạn:5434 -> container:5432
     volumes:
       - pgdata:/var/lib/postgresql/data              # dữ liệu sống sót khi tắt container
       # Postgres chỉ chạy FILE .sql/.sh nằm trực tiếp trong /docker-entrypoint-initdb.d/
-      # (bỏ qua thư mục con), nên gắn từng file. Tiền tố 20- để chạy sau 10_postgis.sh.
+      # (bỏ qua thư mục con), nên gắn từng file.
       - ./docker/postgres/init/01-extensions.sql:/docker-entrypoint-initdb.d/20-wildverse-extensions.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
