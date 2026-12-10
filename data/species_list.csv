@@ -1,0 +1,39 @@
+scientific_name,group,common_name_en,inat_taxon_id,conservation_status,obs_global,obs_vietnam,confusable_with
+Passer montanus,Birds,Eurasian Tree Sparrow,13851,,121274,664,
+Egretta garzetta,Birds,Little Egret,4943,,96675,356,
+Acridotheres tristis,Birds,Common Myna,204454,,49983,438,Acridotheres grandis
+Acridotheres grandis,Birds,Great Myna,14870,,2694,83,Acridotheres tristis
+Spilopelia chinensis,Birds,Spotted Dove,1455918,,45252,428,
+Alcedo atthis,Birds,Common Kingfisher,2599,,43061,426,Halcyon smyrnensis
+Halcyon smyrnensis,Birds,White-throated Kingfisher,204519,,18105,472,Alcedo atthis
+Copsychus saularis,Birds,Oriental Magpie-Robin,204491,,29215,449,
+Pycnonotus jocosus,Birds,Red-whiskered Bulbul,14591,,18189,183,Pycnonotus aurigaster
+Pycnonotus aurigaster,Birds,Sooty-headed Bulbul,14626,,6367,655,Pycnonotus jocosus
+Lonchura punctulata,Birds,Scaly-breasted Munia,13893,,22331,352,
+Merops philippinus,Birds,Blue-tailed Bee-eater,2212,,7371,134,
+Macaca mulatta,Mammals,Rhesus Macaque,43460,,7129,472,Macaca fascicularis
+Macaca fascicularis,Mammals,Long-tailed Macaque,43459,EN,16426,293,Macaca mulatta
+Callosciurus erythraeus,Mammals,Pallas' Squirrel,45952,,8385,581,
+Sus scrofa,Mammals,Wild Boar,42134,,37302,25,
+Panthera pardus,Mammals,Leopard,41963,VU,7423,0,Panthera tigris
+Panthera tigris,Mammals,Tiger,41967,EN,2463,0,Panthera pardus
+Elephas maximus,Mammals,Asian Elephant,43697,EN,5710,9,
+Rusa unicolor,Mammals,Sambar,75053,VU,5126,213,
+Pygathrix nemaeus,Mammals,Red-shanked Douc Langur,43517,CR,670,669,
+Hemidactylus frenatus,Reptiles,Common House Gecko,51940,,26222,357,
+Gekko gecko,Reptiles,Tokay Gecko,34615,,10772,384,
+Varanus salvator,Reptiles,Common Water Monitor,114891,,20294,27,
+Eutropis multifasciata,Reptiles,Common Sun Skink,38008,,9213,561,
+Trimeresurus albolabris,Reptiles,White-lipped Pit Viper,146506,,3100,183,
+Python bivittatus,Reptiles,Burmese Python,238252,VU,1328,21,Malayopython reticulatus
+Malayopython reticulatus,Reptiles,Reticulated Python,491869,,1949,30,Python bivittatus
+Duttaphrynus melanostictus,Amphibians,Asian Common Toad,62345,,26576,904,
+Fejervarya limnocharis,Amphibians,Paddy Field Frog,26053,,7743,205,
+Kaloula pulchra,Amphibians,Asian Painted Frog,326303,,6312,317,
+Hypolimnas bolina,Insects,Great Eggfly,70174,,27940,531,
+Oecophylla smaragdina,Insects,Asian Weaver Ant,117293,,24612,477,
+Crocothemis servilia,Insects,Scarlet Skimmer,52055,,22667,166,Orthetrum sabina
+Orthetrum sabina,Insects,Slender Skimmer,107974,,21791,649,Crocothemis servilia
+Papilio memnon,Insects,Great Mormon Swallowtail,133442,,1217,0,Troides helena
+Troides helena,Insects,Common Birdwing,146925,,2619,24,Papilio memnon
+Channa striata,Fish,Striped Snakehead,97280,,2285,44,
