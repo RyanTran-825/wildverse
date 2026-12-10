@@ -7,7 +7,7 @@ Chạy: uvicorn app.main:app --reload
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health
+from app.api import health, species
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -27,3 +27,4 @@ app.add_middleware(
 )
 
 app.include_router(health.router)
+app.include_router(species.router)

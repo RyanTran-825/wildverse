@@ -1,0 +1,142 @@
+"""Các bảng về loài.
+
+species                   1 dòng / loài: phân loại học, mô tả, trạng thái xuất bản
+species_names             nhiều tên / loài: tên thường (vi, en) và tên khoa học đồng nghĩa
+conservation_assessments  tình trạng bảo tồn, kèm nguồn và thời điểm lấy
+data_sources              mỗi URL nguồn đã dùng, kèm giấy phép và cách ghi công
+species_sources           trường nào của loài nào lấy từ nguồn nào
+"""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, Timestamps, UUIDPrimaryKey
+
+
+class Species(UUIDPrimaryKey, Timestamps, Base):
+    __tablename__ = "species"
+
+    slug: Mapped[str] = mapped_column(String(120), unique=True)
+    scientific_name: Mapped[str] = mapped_column(String(200), unique=True)
+    # Khóa ngoài tới hệ thống khác: dùng để upsert, chạy pipeline lại không tạo bản trùng
+    gbif_taxon_key: Mapped[int | None] = mapped_column(Integer, unique=True)
+    inat_taxon_id: Mapped[int | None] = mapped_column(Integer)
+    wikidata_id: Mapped[str | None] = mapped_column(String(20))
+
+    animal_group: Mapped[str] = mapped_column(String(40))  # Birds, Mammals, ...
+    kingdom: Mapped[str | None] = mapped_column(String(80))
+    phylum: Mapped[str | None] = mapped_column(String(80))
+    class_name: Mapped[str | None] = mapped_column(String(80))  # "class" là từ khóa Python
+    order_name: Mapped[str | None] = mapped_column(String(80))  # "order" là từ khóa SQL
+    family: Mapped[str | None] = mapped_column(String(80))
+    genus: Mapped[str | None] = mapped_column(String(80))
+
+    description_en: Mapped[str | None] = mapped_column(Text)
+    description_vi: Mapped[str | None] = mapped_column(Text)
+    wikipedia_url_en: Mapped[str | None] = mapped_column(String(500))
+    wikipedia_url_vi: Mapped[str | None] = mapped_column(String(500))
+
+    is_cv_supported: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft | published
+
+    names: Mapped[list["SpeciesName"]] = relationship(
+        back_populates="species", cascade="all, delete-orphan", order_by="SpeciesName.language"
+    )
+    conservation: Mapped[list["ConservationAssessment"]] = relationship(
+        back_populates="species", cascade="all, delete-orphan"
+    )
+    sources: Mapped[list["SpeciesSource"]] = relationship(
+        back_populates="species", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        # Index trigram: tìm "tigr" vẫn ra "Panthera tigris" (cần extension pg_trgm)
+        Index(
+            "ix_species_scientific_name_trgm",
+            "scientific_name",
+            postgresql_using="gin",
+            postgresql_ops={"scientific_name": "gin_trgm_ops"},
+        ),
+    )
+
+
+class SpeciesName(UUIDPrimaryKey, Base):
+    __tablename__ = "species_names"
+
+    species_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("species.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(200))
+    language: Mapped[str] = mapped_column(String(10))  # vi | en | la (tên khoa học)
+    is_preferred: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_synonym: Mapped[bool] = mapped_column(Boolean, default=False)
+    source: Mapped[str] = mapped_column(String(40))  # GBIF | Wikidata | iNaturalist
+
+    species: Mapped[Species] = relationship(back_populates="names")
+
+    __table_args__ = (
+        UniqueConstraint("species_id", "name", "language", name="uq_species_names_name"),
+        Index(
+            "ix_species_names_name_trgm",
+            "name",
+            postgresql_using="gin",
+            postgresql_ops={"name": "gin_trgm_ops"},
+        ),
+    )
+
+
+class ConservationAssessment(UUIDPrimaryKey, Base):
+    __tablename__ = "conservation_assessments"
+
+    species_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("species.id", ondelete="CASCADE"))
+    category: Mapped[str] = mapped_column(String(5))  # LC, NT, VU, EN, CR, ...
+    source: Mapped[str] = mapped_column(String(80))
+    retrieved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    species: Mapped[Species] = relationship(back_populates="conservation")
+
+    __table_args__ = (
+        UniqueConstraint("species_id", "source", name="uq_conservation_species_source"),
+    )
+
+
+class DataSource(UUIDPrimaryKey, Base):
+    __tablename__ = "data_sources"
+
+    provider: Mapped[str] = mapped_column(String(40))  # GBIF | Wikipedia | Wikidata
+    url: Mapped[str] = mapped_column(String(500), unique=True)
+    license: Mapped[str] = mapped_column(String(80))
+    attribution: Mapped[str] = mapped_column(String(300))
+    retrieved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class SpeciesSource(Base):
+    __tablename__ = "species_sources"
+
+    species_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("species.id", ondelete="CASCADE"), primary_key=True
+    )
+    data_source_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("data_sources.id", ondelete="CASCADE"), primary_key=True
+    )
+    field: Mapped[str] = mapped_column(String(40), primary_key=True)  # taxonomy, description_vi...
+
+    species: Mapped[Species] = relationship(back_populates="sources")
+    data_source: Mapped[DataSource] = relationship()
+
+    # Không cần khóa UUID riêng: bộ ba (loài, nguồn, trường) đã là khóa chính
