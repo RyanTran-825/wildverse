@@ -1,0 +1,5 @@
+# Thư viện chỉ cần khi phát triển và kiểm thử
+-r requirements.txt
+pytest>=8.0
+httpx>=0.27
+ruff>=0.6

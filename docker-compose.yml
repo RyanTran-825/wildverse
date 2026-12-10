@@ -1,0 +1,25 @@
+# Chạy: docker compose up -d db
+# Dừng: docker compose down          (giữ dữ liệu)
+# Xóa sạch dữ liệu: docker compose down -v
+services:
+  db:
+    build: ./docker/postgres          # image tự build: PostGIS + pgvector
+    container_name: wildverse-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"   # máy bạn:5433 -> container:5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data              # dữ liệu sống sót khi tắt container
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d/zz-wildverse:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
