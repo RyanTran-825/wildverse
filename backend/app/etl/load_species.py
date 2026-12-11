@@ -23,12 +23,20 @@ from app.etl.sources import (
     clean_vi_name,
     gbif_match,
     gbif_vernacular_names,
+    inat_taxon_photos,
     looks_scientific,
     vi_name_from_extract,
     wikidata_lookup,
     wikipedia_summary,
 )
-from app.models import ConservationAssessment, DataSource, Species, SpeciesName, SpeciesSource
+from app.models import (
+    ConservationAssessment,
+    DataSource,
+    Species,
+    SpeciesImage,
+    SpeciesName,
+    SpeciesSource,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CSV = REPO_ROOT / "data" / "species_list.csv"
@@ -38,6 +46,7 @@ LICENSES = {
     "GBIF": ("CC BY 4.0", "GBIF Backbone Taxonomy, GBIF Secretariat"),
     "Wikidata": ("CC0 1.0", "Wikidata contributors"),
     "Wikipedia": ("CC BY-SA 4.0", "Wikipedia contributors"),
+    "iNaturalist": ("Theo từng ảnh (CC)", "iNaturalist contributors"),
 }
 
 
@@ -196,12 +205,57 @@ def load_one(db: Session, client: CachedClient, row: dict, report: LoadReport) -
                     "Wikipedia, nên kiểm tra lại"
                 )
 
+    # 5. Ảnh hiển thị từ iNaturalist (dựng lại mỗi lần chạy, giống tên)
+    load_images(db, client, species, report)
+
     if not any(n.language == "vi" for n in species.names):
         report.warnings.append(f"{input_name}: chưa có tên tiếng Việt")
 
     species.status = "published" if (species.description_vi or species.description_en) else "draft"
     db.commit()
     report.loaded.append(input_name)
+
+
+def load_images(db: Session, client: CachedClient, species: Species, report: LoadReport) -> None:
+    species.images.clear()
+    db.flush()
+    if not species.inat_taxon_id:
+        return
+    photos = inat_taxon_photos(client, species.inat_taxon_id)
+    for position, photo in enumerate(photos):
+        used_elsewhere = db.scalar(
+            select(SpeciesImage.id).where(
+                SpeciesImage.source == "iNaturalist",
+                SpeciesImage.external_id == str(photo.id),
+                SpeciesImage.species_id != species.id,
+            )
+        )
+        if used_elsewhere:
+            continue
+        species.images.append(
+            SpeciesImage(
+                source="iNaturalist",
+                external_id=str(photo.id),
+                thumbnail_url=photo.thumbnail_url,
+                image_url=photo.image_url,
+                large_url=photo.large_url,
+                source_url=photo.source_url,
+                attribution=photo.attribution[:300],
+                photographer=photo.photographer,
+                license=photo.license,
+                width=photo.width,
+                height=photo.height,
+                position=position,
+                is_primary=position == 0,
+            )
+        )
+    if species.images:
+        inat_source = get_or_create_source(
+            db, "iNaturalist", f"https://www.inaturalist.org/taxa/{species.inat_taxon_id}"
+        )
+        link_source(db, species, inat_source, "images")
+    else:
+        report.warnings.append(f"{species.scientific_name}: không có ảnh giấy phép mở")
 
 
 def run(db: Session, client: CachedClient, csv_path: Path, limit: int | None = None) -> LoadReport:

@@ -1,18 +1,76 @@
 @import "tailwindcss";
 
-:root {
-  --background: #faf8f3; /* Warm White */
-  --foreground: #1c1917;
-}
+/*
+  Hệ màu WILDVERSE
+  - forest: xanh rừng đậm (màu chủ đạo, nền tối, chữ tiêu đề)
+  - leaf:   xanh lá nhạt hơn (điểm nhấn phụ, trạng thái hover)
+  - ember:  cam (điểm nhấn: chấm chú thích, nút chính, số liệu)
+  - paper:  nền giấy ngà như sách thiên nhiên
+  Tailwind v4: khai báo trong @theme là dùng được ngay: bg-forest-900, text-ember-500...
+*/
+@theme {
+  --color-forest-50: #eef5f0;
+  --color-forest-100: #d5e8db;
+  --color-forest-200: #a9cfb6;
+  --color-forest-300: #75ae8a;
+  --color-forest-400: #4a8c63;
+  --color-forest-500: #2f6f48;
+  --color-forest-600: #235a3a;
+  --color-forest-700: #1b4730;
+  --color-forest-800: #133624;
+  --color-forest-900: #0d2619;
+  --color-forest-950: #071710;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter);
+  --color-leaf-100: #e6f4d8;
+  --color-leaf-200: #cbe8ae;
+  --color-leaf-300: #a9d67c;
+  --color-leaf-400: #86c152;
+  --color-leaf-500: #67a637;
+
+  --color-ember-300: #fbbf74;
+  --color-ember-400: #f9a04a;
+  --color-ember-500: #f0832a;
+  --color-ember-600: #d4681a;
+
+  --color-paper: #f7f3e8;
+  --color-paper-dark: #ede6d3;
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-fraunces), Georgia, serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), system-ui, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-forest-950);
+  font-family: var(--font-sans);
+}
+
+/* Chú thích kiểu sách thiên nhiên: chấm cam nhấp nháy nhẹ */
+@keyframes pulse-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+.plate-dot-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse-ring 2.4s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plate-dot-ring {
+    animation: none;
+  }
+}
+
+/* Leaflet: đồng bộ màu điều khiển với giao diện */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background: var(--color-forest-100);
 }

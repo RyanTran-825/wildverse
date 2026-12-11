@@ -75,8 +75,8 @@ def db_session(db_engine):
     with db_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE species_sources, species_names, conservation_assessments, "
-                "data_sources, species RESTART IDENTITY CASCADE"
+                "TRUNCATE species_images, species_sources, species_names, "
+                "conservation_assessments, data_sources, species RESTART IDENTITY CASCADE"
             )
         )
 

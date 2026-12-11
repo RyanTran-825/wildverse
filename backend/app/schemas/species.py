@@ -3,6 +3,22 @@
 from pydantic import BaseModel, ConfigDict
 
 
+class ImageOut(BaseModel):
+    """Ảnh kèm đủ thông tin để ghi công đúng giấy phép."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    thumbnail_url: str
+    image_url: str
+    large_url: str | None
+    width: int | None
+    height: int | None
+    attribution: str
+    photographer: str | None
+    license: str
+    source_url: str
+
+
 class SpeciesSummary(BaseModel):
     """Một dòng trong danh sách loài."""
 
@@ -16,6 +32,8 @@ class SpeciesSummary(BaseModel):
     family: str | None
     conservation_status: str | None
     is_cv_supported: bool
+    gbif_taxon_key: int | None = None
+    primary_image: ImageOut | None = None
 
 
 class SpeciesList(BaseModel):
@@ -58,8 +76,8 @@ class SpeciesDetail(SpeciesSummary):
     description_en: str | None
     wikipedia_url_vi: str | None
     wikipedia_url_en: str | None
-    gbif_taxon_key: int | None
     inat_taxon_id: int | None
     wikidata_id: str | None
     names: list[NameOut]
+    images: list[ImageOut]
     sources: list[SourceOut]

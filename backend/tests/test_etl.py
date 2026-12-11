@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 
 from app.etl.http import CachedClient
 from app.etl.load_species import run, slugify
-from app.models import DataSource, Species, SpeciesName
+from app.models import DataSource, Species, SpeciesImage, SpeciesName
 from tests.fake_sources import TIGER_KEY, fake_http_client
 
 CSV_HEADER = "scientific_name,group,common_name_en,inat_taxon_id\n"
@@ -44,7 +44,7 @@ def test_load_species_fills_taxonomy_names_and_sources(db_session, tmp_path):
     assert ("Tigre", "fr") not in names  # chỉ giữ tiếng Việt và tiếng Anh
 
     providers = {s.data_source.provider for s in tiger.sources}
-    assert providers == {"GBIF", "Wikidata", "Wikipedia"}
+    assert providers == {"GBIF", "Wikidata", "Wikipedia", "iNaturalist"}
 
 
 def test_running_twice_does_not_duplicate(db_session, tmp_path):
@@ -105,3 +105,28 @@ def test_manual_vi_name_in_csv_wins(db_session, tmp_path):
     tiger = db_session.scalar(select(Species).where(Species.gbif_taxon_key == TIGER_KEY))
     preferred_vi = [n.name for n in tiger.names if n.language == "vi" and n.is_preferred]
     assert preferred_vi == ["Hổ đông dương"]
+
+
+def test_images_keep_only_open_licenses(db_session, tmp_path):
+    csv_path = make_csv(tmp_path, "Panthera tigris,Mammals,Tiger,41944")
+    run(db_session, make_client(tmp_path), csv_path)
+
+    tiger = db_session.scalar(select(Species).where(Species.gbif_taxon_key == TIGER_KEY))
+    assert [(i.external_id, i.license) for i in tiger.images] == [
+        ("101", "cc-by-nc"),
+        ("104", "cc-by-sa"),
+    ]
+    first = tiger.images[0]
+    assert first.is_primary
+    assert first.image_url.endswith("/101/medium.jpg")
+    assert first.source_url == "https://www.inaturalist.org/photos/101"
+    assert first.photographer == "Người chụp 101"
+
+
+def test_images_are_not_duplicated_on_rerun(db_session, tmp_path):
+    csv_path = make_csv(tmp_path, "Panthera tigris,Mammals,Tiger,41944")
+    client = make_client(tmp_path)
+    run(db_session, client, csv_path)
+    run(db_session, client, csv_path)
+
+    assert db_session.scalar(select(func.count()).select_from(SpeciesImage)) == 2

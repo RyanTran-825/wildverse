@@ -24,6 +24,7 @@ def test_list_species(api_client, loaded_tiger):
     item = body["items"][0]
     assert item["common_name_vi"] == "Hổ"
     assert item["conservation_status"] == "EN"
+    assert item["primary_image"]["thumbnail_url"].endswith("/101/small.jpg")
 
 
 @pytest.mark.parametrize("query", ["tigris", "TIGR", "Hổ", "tiger"])
@@ -43,6 +44,8 @@ def test_species_detail_includes_sources(api_client, loaded_tiger):
     assert body["description_vi"].startswith("Hổ là")
     licenses = {s["provider"]: s["license"] for s in body["sources"]}
     assert licenses["Wikipedia"] == "CC BY-SA 4.0"
+    assert [img["license"] for img in body["images"]] == ["cc-by-nc", "cc-by-sa"]
+    assert body["images"][0]["attribution"].startswith("(c) Người chụp 101")
 
 
 def test_species_detail_404(api_client, db_session):

@@ -1,0 +1,49 @@
+import Image from "next/image";
+import Link from "next/link";
+
+import { ConservationBadge } from "@/components/conservation-badge";
+import type { Dictionary } from "@/i18n/dictionaries";
+import type { SpeciesSummary } from "@/lib/api";
+import { displayName } from "@/lib/labels";
+
+type Props = { species: SpeciesSummary; locale: "vi" | "en"; t: Dictionary; featured?: boolean; className?: string };
+
+export function SpeciesCard({ species, locale, t, featured = false, className = "" }: Props) {
+  const image = species.primary_image;
+  const name = displayName(species, locale);
+  return (
+    <Link
+      href={`/${locale}/species/${species.slug}`}
+      className={`group flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-forest-900/5 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-forest-900/10 ${className}`}
+    >
+      <div className={`relative overflow-hidden bg-forest-100 ${featured ? "aspect-[4/3] lg:aspect-auto lg:min-h-[320px] lg:flex-1" : "aspect-[4/3]"}`}>
+        {image ? (
+          <Image
+            src={image.image_url}
+            alt={name}
+            fill
+            sizes={featured ? "(max-width: 1024px) 100vw, 50vw" : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"}
+            className="object-cover transition duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center text-sm text-forest-400">{t.explore.noImage}</div>
+        )}
+        <span className="absolute left-3 top-3 rounded-full bg-forest-950/70 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wider text-leaf-200 backdrop-blur">
+          {t.groups[species.animal_group] ?? species.animal_group}
+        </span>
+      </div>
+      <div className="space-y-1.5 p-4">
+        <h3 className={`font-display font-semibold leading-snug text-forest-900 group-hover:text-forest-600 ${featured ? "text-3xl" : "text-lg"}`}>
+          {name}
+        </h3>
+        <p className="text-sm italic text-forest-600/80">{species.scientific_name}</p>
+        <div className="pt-1">
+          <ConservationBadge
+            code={species.conservation_status}
+            label={species.conservation_status ? t.iucn[species.conservation_status] : undefined}
+          />
+        </div>
+      </div>
+    </Link>
+  );
+}

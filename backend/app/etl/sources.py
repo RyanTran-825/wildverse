@@ -187,3 +187,75 @@ def wikipedia_summary(client: CachedClient, lang: str, title: str) -> WikipediaS
         return None
     page_url = data.get("content_urls", {}).get("desktop", {}).get("page") or url
     return WikipediaSummary(extract=data["extract"].strip(), url=page_url)
+
+
+INAT_API = "https://api.inaturalist.org/v1"
+# Giấy phép cho phép hiển thị lại kèm ghi công. Loại: không giấy phép (All rights reserved)
+# và các bản ND (cấm chỉnh sửa) vì giao diện sẽ cắt/thu nhỏ ảnh.
+DISPLAY_LICENSES = {"cc0", "cc-by", "cc-by-sa", "cc-by-nc", "cc-by-nc-sa"}
+
+
+@dataclass
+class InatPhoto:
+    id: int
+    thumbnail_url: str
+    image_url: str
+    large_url: str | None
+    attribution: str
+    photographer: str | None
+    license: str
+    width: int | None
+    height: int | None
+
+    @property
+    def source_url(self) -> str:
+        return f"https://www.inaturalist.org/photos/{self.id}"
+
+
+def _size_url(photo: dict, size: str) -> str | None:
+    """iNaturalist trả url dạng .../square.jpg; các cỡ khác chỉ khác tên file."""
+    if photo.get(f"{size}_url"):
+        return photo[f"{size}_url"]
+    url = photo.get("url") or ""
+    return url.replace("/square.", f"/{size}.") if "/square." in url else None
+
+
+def inat_taxon_photos(client: CachedClient, taxon_id: int, limit: int = 6) -> list[InatPhoto]:
+    """Ảnh đại diện của loài trên iNaturalist (do cộng đồng chọn), chỉ giữ ảnh có giấy phép mở."""
+    data = client.get_json(f"{INAT_API}/taxa/{taxon_id}")
+    results = (data or {}).get("results", [])
+    if not results:
+        return []
+    taxon = results[0]
+    raw = [tp["photo"] for tp in taxon.get("taxon_photos", []) if tp.get("photo")]
+    if not raw and taxon.get("default_photo"):
+        raw = [taxon["default_photo"]]
+
+    photos: list[InatPhoto] = []
+    seen: set[int] = set()
+    for p in raw:
+        license_ = p.get("license_code")
+        if license_ not in DISPLAY_LICENSES or p["id"] in seen:
+            continue
+        medium = _size_url(p, "medium")
+        small = _size_url(p, "small") or medium
+        if not medium:
+            continue
+        seen.add(p["id"])
+        dims = p.get("original_dimensions") or {}
+        photos.append(
+            InatPhoto(
+                id=p["id"],
+                thumbnail_url=small,
+                image_url=medium,
+                large_url=_size_url(p, "large"),
+                attribution=p.get("attribution", ""),
+                photographer=p.get("attribution_name"),
+                license=license_,
+                width=dims.get("width"),
+                height=dims.get("height"),
+            )
+        )
+        if len(photos) >= limit:
+            break
+    return photos

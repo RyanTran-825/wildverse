@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.db.session import get_db
 from app.models import Species, SpeciesName, SpeciesSource
 from app.schemas.species import (
+    ImageOut,
     NameOut,
     SourceOut,
     SpeciesDetail,
@@ -43,6 +44,8 @@ def to_summary(species: Species) -> SpeciesSummary:
         family=species.family,
         conservation_status=conservation_status(species),
         is_cv_supported=species.is_cv_supported,
+        gbif_taxon_key=species.gbif_taxon_key,
+        primary_image=ImageOut.model_validate(species.images[0]) if species.images else None,
     )
 
 
@@ -67,7 +70,11 @@ def list_species(
 
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = db.scalars(
-        stmt.options(selectinload(Species.names), selectinload(Species.conservation))
+        stmt.options(
+            selectinload(Species.names),
+            selectinload(Species.conservation),
+            selectinload(Species.images),
+        )
         .order_by(Species.animal_group, Species.scientific_name)
         .limit(limit)
         .offset(offset)
@@ -83,6 +90,7 @@ def get_species(slug: str, db: DbSession) -> SpeciesDetail:
         .options(
             selectinload(Species.names),
             selectinload(Species.conservation),
+            selectinload(Species.images),
             selectinload(Species.sources).selectinload(SpeciesSource.data_source),
         )
     )
@@ -97,10 +105,10 @@ def get_species(slug: str, db: DbSession) -> SpeciesDetail:
         description_en=species.description_en,
         wikipedia_url_vi=species.wikipedia_url_vi,
         wikipedia_url_en=species.wikipedia_url_en,
-        gbif_taxon_key=species.gbif_taxon_key,
         inat_taxon_id=species.inat_taxon_id,
         wikidata_id=species.wikidata_id,
         names=[NameOut.model_validate(n) for n in species.names],
+        images=[ImageOut.model_validate(i) for i in species.images],
         sources=[
             SourceOut(
                 field=s.field,

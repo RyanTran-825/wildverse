@@ -5,6 +5,7 @@ from app.models.species import (
     ConservationAssessment,
     DataSource,
     Species,
+    SpeciesImage,
     SpeciesName,
     SpeciesSource,
 )
@@ -14,6 +15,7 @@ __all__ = [
     "ConservationAssessment",
     "DataSource",
     "Species",
+    "SpeciesImage",
     "SpeciesName",
     "SpeciesSource",
 ]

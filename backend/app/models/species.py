@@ -61,6 +61,9 @@ class Species(UUIDPrimaryKey, Timestamps, Base):
     sources: Mapped[list["SpeciesSource"]] = relationship(
         back_populates="species", cascade="all, delete-orphan"
     )
+    images: Mapped[list["SpeciesImage"]] = relationship(
+        back_populates="species", cascade="all, delete-orphan", order_by="SpeciesImage.position"
+    )
 
     __table_args__ = (
         # Index trigram: tìm "tigr" vẫn ra "Panthera tigris" (cần extension pg_trgm)
@@ -140,3 +143,33 @@ class SpeciesSource(Base):
     data_source: Mapped[DataSource] = relationship()
 
     # Không cần khóa UUID riêng: bộ ba (loài, nguồn, trường) đã là khóa chính
+
+
+class SpeciesImage(UUIDPrimaryKey, Base):
+    """Ảnh HIỂN THỊ trên trang bách khoa (ảnh huấn luyện mô hình quản lý riêng ở ai/).
+
+    Không lưu file ảnh: chỉ lưu liên kết tới máy chủ nguồn + tác giả + giấy phép để ghi công.
+    """
+
+    __tablename__ = "species_images"
+
+    species_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("species.id", ondelete="CASCADE"))
+    source: Mapped[str] = mapped_column(String(40))  # iNaturalist
+    external_id: Mapped[str] = mapped_column(String(80))  # id ảnh ở nguồn
+    thumbnail_url: Mapped[str] = mapped_column(String(500))  # ~240px
+    image_url: Mapped[str] = mapped_column(String(500))  # ~500px
+    large_url: Mapped[str | None] = mapped_column(String(500))  # ~1024px
+    source_url: Mapped[str] = mapped_column(String(500))  # trang của ảnh ở nguồn
+    attribution: Mapped[str] = mapped_column(String(300))
+    photographer: Mapped[str | None] = mapped_column(String(200))
+    license: Mapped[str] = mapped_column(String(20))  # cc-by, cc-by-nc, ...
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    species: Mapped[Species] = relationship(back_populates="images")
+
+    __table_args__ = (
+        UniqueConstraint("source", "external_id", name="uq_species_images_source_external_id"),
+    )

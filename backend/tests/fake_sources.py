@@ -44,6 +44,39 @@ WIKIDATA_ENTITY = {
 }
 
 
+def inat_photo(photo_id: int, license_code: str | None) -> dict:
+    base = f"https://inaturalist-open-data.s3.amazonaws.com/photos/{photo_id}"
+    return {
+        "photo": {
+            "id": photo_id,
+            "license_code": license_code,
+            "attribution": f"(c) Người chụp {photo_id}, some rights reserved",
+            "attribution_name": f"Người chụp {photo_id}",
+            "url": f"{base}/square.jpg",
+            "medium_url": f"{base}/medium.jpg",
+            "large_url": f"{base}/large.jpg",
+            "original_dimensions": {"width": 2048, "height": 1366},
+        }
+    }
+
+
+# Cấu trúc sao theo phản hồi thật của /v1/taxa/{id} (12/2026)
+INAT_TAXON = {
+    "results": [
+        {
+            "id": 41944,
+            "name": "Panthera tigris",
+            "taxon_photos": [
+                inat_photo(101, "cc-by-nc"),
+                inat_photo(102, None),  # All rights reserved -> phải bị loại
+                inat_photo(103, "cc-by-nd"),  # cấm chỉnh sửa -> phải bị loại
+                inat_photo(104, "cc-by-sa"),
+            ],
+        }
+    ]
+}
+
+
 def summary(lang: str, text: str) -> dict:
     return {
         "type": "standard",
@@ -65,6 +98,8 @@ def handler(request: httpx.Request) -> httpx.Response:
         if params.get("action") == "query":
             return httpx.Response(200, json=WIKIDATA_SEARCH)
         return httpx.Response(200, json=WIKIDATA_ENTITY)
+    if "api.inaturalist.org/v1/taxa/41944" in url:
+        return httpx.Response(200, json=INAT_TAXON)
     if "vi.wikipedia.org" in url:
         return httpx.Response(200, json=summary("vi", "Hổ là loài thú lớn nhất họ Mèo."))
     if "en.wikipedia.org" in url:

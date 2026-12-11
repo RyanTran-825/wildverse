@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // File worker của MapLibre, chép từ node_modules khi npm install
+    "public/maplibre-gl-worker.mjs",
   ]),
 ]);
 

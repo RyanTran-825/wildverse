@@ -2,27 +2,96 @@
 
 const API_URL = process.env.API_URL ?? "http://localhost:8000";
 
+// ---------- Kiểu dữ liệu: khớp với app/schemas/species.py bên backend ----------
+
+export type SpeciesImage = {
+  thumbnail_url: string;
+  image_url: string;
+  large_url: string | null;
+  width: number | null;
+  height: number | null;
+  attribution: string;
+  photographer: string | null;
+  license: string;
+  source_url: string;
+};
+
+export type SpeciesSummary = {
+  slug: string;
+  scientific_name: string;
+  common_name_vi: string | null;
+  common_name_en: string | null;
+  animal_group: string;
+  family: string | null;
+  conservation_status: string | null;
+  is_cv_supported: boolean;
+  gbif_taxon_key: number | null;
+  primary_image: SpeciesImage | null;
+};
+
+export type SpeciesList = {
+  items: SpeciesSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type SpeciesDetail = SpeciesSummary & {
+  taxonomy: {
+    kingdom: string | null;
+    phylum: string | null;
+    class_name: string | null;
+    order_name: string | null;
+    family: string | null;
+    genus: string | null;
+  };
+  description_vi: string | null;
+  description_en: string | null;
+  wikipedia_url_vi: string | null;
+  wikipedia_url_en: string | null;
+  inat_taxon_id: number | null;
+  wikidata_id: string | null;
+  names: { name: string; language: string; is_preferred: boolean; is_synonym: boolean; source: string }[];
+  images: SpeciesImage[];
+  sources: { field: string; provider: string; url: string; license: string; attribution: string }[];
+};
+
 export type DbHealth = {
   status: "ok";
   extensions: Record<string, string>;
 };
 
-export type HealthResult =
-  | { ok: true; data: DbHealth }
-  | { ok: false; error: string };
+export type Result<T> = { ok: true; data: T } | { ok: false; error: string; status?: number };
 
-export async function getDbHealth(): Promise<HealthResult> {
+// ---------- Hàm gọi API ----------
+
+async function getJson<T>(path: string): Promise<Result<T>> {
   try {
     // Next.js 16 + Cache Components: fetch KHÔNG được cache mặc định,
-    // nên mỗi request đều hỏi backend trạng thái mới nhất.
-    const res = await fetch(`${API_URL}/health/db`, {
-      signal: AbortSignal.timeout(3000), // đừng treo trang nếu backend im lặng
-    });
+    // nên mỗi request đều lấy dữ liệu mới nhất từ backend.
+    const res = await fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) {
-      return { ok: false, error: `Backend trả về mã ${res.status}` };
+      return { ok: false, error: `Backend trả về mã ${res.status}`, status: res.status };
     }
-    return { ok: true, data: (await res.json()) as DbHealth };
+    return { ok: true, data: (await res.json()) as T };
   } catch {
     return { ok: false, error: `Không kết nối được tới ${API_URL}` };
   }
+}
+
+export function getDbHealth() {
+  return getJson<DbHealth>("/health/db");
+}
+
+export function listSpecies(params: { q?: string; group?: string; limit?: number; offset?: number }) {
+  const query = new URLSearchParams();
+  if (params.q) query.set("q", params.q);
+  if (params.group) query.set("group", params.group);
+  query.set("limit", String(params.limit ?? 60));
+  query.set("offset", String(params.offset ?? 0));
+  return getJson<SpeciesList>(`/api/v1/species?${query}`);
+}
+
+export function getSpecies(slug: string) {
+  return getJson<SpeciesDetail>(`/api/v1/species/${encodeURIComponent(slug)}`);
 }
