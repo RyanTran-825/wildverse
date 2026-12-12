@@ -43,3 +43,6 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# --- Bản sao database (pg_dump) khi deploy ---
+*.dump

@@ -1,0 +1,85 @@
+# Chạy toàn bộ WILDVERSE trên một máy chủ: database, backend, frontend, và Caddy (HTTPS tự động).
+#
+#   docker compose -f docker-compose.prod.yml up -d --build      # build và chạy
+#   docker compose -f docker-compose.prod.yml logs -f backend    # xem log
+#   docker compose -f docker-compose.prod.yml down               # dừng (giữ dữ liệu)
+#
+# Biến môi trường lấy từ file .env cạnh file này (mẫu: deploy/prod.env.example).
+# Hướng dẫn đầy đủ: docs/DEPLOY.md
+name: wildverse
+
+services:
+  db:
+    build: ./docker/postgres          # PostGIS + pgvector (chạy được trên ARM)
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    # Không mở cổng ra ngoài: chỉ backend trong mạng nội bộ của compose kết nối được
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init/01-extensions.sql:/docker-entrypoint-initdb.d/20-wildverse-extensions.sql:ro
+    # Cấu hình cho máy 12 GB RAM, chung máy với backend và frontend
+    command:
+      - postgres
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - effective_cache_size=6GB
+      - -c
+      - work_mem=32MB
+      - -c
+      - maintenance_work_mem=512MB
+      - -c
+      - random_page_cost=1.1
+    shm_size: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env                    # GEMINI_API_KEY, TRANSLATE_* ...
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      APP_ENV: production
+      CORS_ORIGINS: https://${DOMAIN}
+    volumes:
+      - etl_cache:/data               # cache gọi API nguồn, giữ qua các lần cập nhật
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      API_URL: http://backend:8000    # Next.js gọi backend qua mạng nội bộ, phía server
+    depends_on:
+      - backend
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data              # chứng chỉ HTTPS
+      - caddy_config:/config
+    depends_on:
+      - frontend
+
+volumes:
+  pgdata:
+  etl_cache:
+  caddy_data:
+  caddy_config:

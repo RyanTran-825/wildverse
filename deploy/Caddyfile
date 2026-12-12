@@ -1,0 +1,5 @@
+# Caddy tự xin và gia hạn chứng chỉ HTTPS (Let's Encrypt) cho tên miền trong biến DOMAIN.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy frontend:3000
+}
