@@ -113,9 +113,22 @@ async function SpeciesContent({ params }: { params: Params }) {
 
       <div className="mx-auto max-w-6xl space-y-14 px-6 py-12">
         {s.article_pending ? (
-          <EnrichmentWatcher message={s.status === "stub" ? t.species.enriching : t.species.articleLoading} />
+          <EnrichmentWatcher
+            key="content"
+            message={s.status === "stub" ? t.species.enriching : t.species.articleLoading}
+            stalledMessage={t.species.stalled}
+            retryLabel={t.species.retry}
+          />
         ) : (
-          s.translation_pending && locale === "vi" && <EnrichmentWatcher message={t.species.translating} maxTries={60} />
+          s.translation_pending &&
+          locale === "vi" && (
+            <EnrichmentWatcher
+              key="translation"
+              message={t.species.translating}
+              stalledMessage={t.species.stalled}
+              retryLabel={t.species.retry}
+            />
+          )
         )}
         {plate && <p className="hidden text-sm text-forest-600 md:block">{t.species.plateHint}</p>}
 

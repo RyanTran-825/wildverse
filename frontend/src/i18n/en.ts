@@ -88,6 +88,8 @@ export const en: typeof vi = {
     onlyOtherLanguage: "No English description yet; showing the Vietnamese one.",
     aiTranslated: (model: string) => `Machine translation by AI (${model}) from the English Wikipedia article, CC BY-SA 4.0.`,
     aiOriginal: "Read the English original",
+    stalled: "This is taking longer than usual (a data source or the translation service is slow).",
+    retry: "Check again",
     translating: "Translating this article into Vietnamese…",
     noDescription: "No description yet.",
     enriching:

@@ -87,6 +87,8 @@ export const vi = {
     aiTranslated: (model: string) =>
       `Bản dịch tự động bằng AI (${model}) từ bài Wikipedia tiếng Anh, giấy phép CC BY-SA 4.0. Có thể chưa hoàn toàn chính xác.`,
     aiOriginal: "Đọc bản gốc tiếng Anh",
+    stalled: "Việc này đang lâu hơn bình thường (nguồn dữ liệu hoặc dịch vụ dịch đang chậm).",
+    retry: "Kiểm tra lại",
     translating: "Đang dịch bài viết sang tiếng Việt bằng AI. Trang sẽ tự cập nhật khi xong (thường dưới một phút).",
     noDescription: "Chưa có mô tả.",
     enriching:
