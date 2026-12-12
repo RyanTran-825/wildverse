@@ -1,6 +1,11 @@
 // Tiện ích hiển thị dữ liệu loài theo ngôn ngữ đang chọn.
 import type { SpeciesSummary } from "@/lib/api";
 
+export const ENVIRONMENT_KEYS = ["terrestrial", "freshwater", "brackish", "marine"] as const;
+export type EnvironmentKey = (typeof ENVIRONMENT_KEYS)[number];
+export const SORT_KEYS = ["default", "name", "name_desc", "threat"] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+
 export const GROUP_KEYS = [
   "Mammals",
   "Birds",

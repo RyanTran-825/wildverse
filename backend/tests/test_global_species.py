@@ -312,3 +312,35 @@ def test_enrichment_adds_commons_when_few_photos(db_session, world, tmp_path):
     rose = world["rose"]
     enrich_species(db_session, client, rose)
     assert [i.source for i in rose.images] == ["Wikimedia Commons"]
+
+
+def test_filter_by_environment_and_sort(api_client, db_session, world):
+    from app.models import ConservationAssessment
+
+    world["tiger"].environment = ["terrestrial"]
+    world["rose"].environment = ["terrestrial"]
+    amanita = db_session.scalar(select(Species).where(Species.col_id == "AMA"))
+    amanita.environment = ["freshwater", "terrestrial"]
+    db_session.add_all(
+        [
+            ConservationAssessment(species=world["tiger"], source="IUCN", category="EN"),
+            ConservationAssessment(species=world["rose"], source="IUCN", category="LC"),
+            ConservationAssessment(species=amanita, source="IUCN", category="CR"),
+        ]
+    )
+    db_session.commit()
+
+    def names(**params):
+        body = api_client.get("/api/v1/species", params=params).json()
+        return [i["scientific_name"] for i in body["items"]]
+
+    assert names(env="freshwater") == ["Amanita muscaria"]
+    assert names(env="terrestrial", sort="name") == [
+        "Amanita muscaria",
+        "Panthera tigris",
+        "Rosa chinensis",
+    ]
+    assert names(sort="name_desc")[0] == "Rosa chinensis"
+    # Nguy cấp nhất trước, chỉ loài đã có đánh giá (gà rừng chưa có: không hiện)
+    assert names(sort="threat") == ["Amanita muscaria", "Panthera tigris", "Rosa chinensis"]
+    assert api_client.get("/api/v1/species", params={"env": "space"}).status_code == 422

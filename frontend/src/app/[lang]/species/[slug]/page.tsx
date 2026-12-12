@@ -312,6 +312,13 @@ function Taxonomy({ s, t }: { s: SpeciesDetail; t: Dictionary }) {
     [r.genus, s.taxonomy.genus, true],
     [r.species, s.scientific_name, true],
     [t.species.authorship, s.authorship, false],
+    [
+      t.species.environment,
+      s.environment?.length
+        ? s.environment.map((e) => t.explore.environments[e as keyof typeof t.explore.environments] ?? e).join(", ")
+        : null,
+      false,
+    ],
   ];
   return (
     <aside className="h-fit rounded-2xl bg-paper-dark p-6">

@@ -11,13 +11,15 @@ Catalogue of Life Extended Release có khoảng 2,5 triệu loài, phát hành d
      Loài đã có sẵn (38 loài nạp từ GBIF) được nối với col_id theo tên khoa học, giữ nguyên
      slug, mô tả, ảnh.
   5. nạp tên thường tiếng Việt và tiếng Anh từ VernacularName.tsv
-  6. xóa bảng tạm, in báo cáo
+  6. nạp môi trường sống (biển, nước lợ, nước ngọt, trên cạn) theo cột environment
+  7. xóa bảng tạm, in báo cáo
 
 Chạy lại bao nhiêu lần cũng không tạo bản trùng (khóa là col_id).
 
 Cách chạy (trong thư mục backend, đã kích hoạt .venv):
     python -m app.etl.load_col --download        # tải bản mới nhất rồi nạp
     python -m app.etl.load_col --zip đường/dẫn/xr_latest_coldp.zip
+    python -m app.etl.load_col --environment-only  # chỉ nạp lại môi trường sống (vài phút)
 """
 
 from __future__ import annotations
@@ -289,6 +291,38 @@ FROM species WHERE col_id IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 12
 # ---------------------------------------------------------------- chạy
 
 
+ENVIRONMENTS = {"marine", "brackish", "freshwater", "terrestrial"}
+
+
+def environments(archive: zipfile.ZipFile, stats: dict[str, int]) -> Iterator[tuple]:
+    """(mã COL, mảng môi trường) của các tên được công nhận có ghi môi trường sống."""
+    for row in open_tsv(archive, "NameUsage"):
+        raw = (row.get("environment") or "").strip().lower()
+        if not raw or (row.get("status") or "").strip().lower() not in ACCEPTED:
+            continue
+        values = sorted({v.strip() for v in raw.split(",")} & ENVIRONMENTS)
+        taxon_id = (row.get("ID") or "").strip()
+        if values and taxon_id:
+            stats["with_environment"] = stats.get("with_environment", 0) + 1
+            yield (taxon_id, "{" + ",".join(values) + "}")  # dạng mảng của Postgres
+
+
+def load_environment(archive: zipfile.ZipFile, engine: Engine, stats: dict[str, int]) -> None:
+    """Ghi cột species.environment theo mã COL (chỉ cập nhật dòng có thay đổi)."""
+    with engine.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS col_env"))
+        conn.execute(text("CREATE UNLOGGED TABLE col_env (id text PRIMARY KEY, env text[])"))
+    copy_rows(engine, "col_env", "id, env", environments(archive, stats))
+    with engine.begin() as conn:
+        stats["environment_updated"] = conn.execute(
+            text(
+                "UPDATE species s SET environment = e.env FROM col_env e "
+                "WHERE s.col_id = e.id AND s.environment IS DISTINCT FROM e.env::varchar(20)[]"
+            )
+        ).rowcount
+        conn.execute(text("DROP TABLE col_env"))
+
+
 def run_script(conn, sql: str) -> None:
     """Chạy nhiều câu SQL liền nhau (mỗi câu kết thúc bằng dấu ; ở cuối dòng)."""
     for stmt in sql.split(";\n"):
@@ -366,6 +400,10 @@ def load(
         if not keep_staging:
             conn.execute(text("DROP TABLE IF EXISTS col_usage, col_tree, col_vernacular"))
 
+    step("Ghi môi trường sống (biển, nước ngọt, trên cạn...)...")
+    with zipfile.ZipFile(zip_path) as archive:
+        load_environment(archive, engine, stats)
+
     with engine.connect() as conn:
         conn.execute(text("ANALYZE species"))
         conn.execute(text("ANALYZE species_names"))
@@ -391,12 +429,27 @@ def main() -> None:
     parser.add_argument("--force-download", action="store_true", help="tải lại dù đã có file")
     parser.add_argument("--include-extinct", action="store_true", help="giữ cả loài đã tuyệt chủng")
     parser.add_argument("--keep-staging", action="store_true", help="giữ bảng tạm để kiểm tra")
+    parser.add_argument(
+        "--environment-only",
+        action="store_true",
+        help="chỉ nạp môi trường sống cho các loài đã có (không nạp lại tên)",
+    )
     args = parser.parse_args()
 
     if args.download and (args.force_download or not args.zip.exists()):
         download(COL_URL, args.zip)
     if not args.zip.exists():
         raise SystemExit(f"Không thấy {args.zip}. Chạy lại với --download để tải về.")
+    if args.environment_only:
+        started, stats = time.monotonic(), {}
+        print("Đọc NameUsage.tsv, ghi môi trường sống...")
+        with zipfile.ZipFile(args.zip) as archive:
+            load_environment(archive, default_engine, stats)
+        with default_engine.connect() as conn:
+            conn.execute(text("ANALYZE species"))
+            conn.commit()
+        print(f"Xong sau {time.monotonic() - started:.0f}s: {stats}")
+        return
     load(args.zip, include_extinct=args.include_extinct, keep_staging=args.keep_staging)
 
 

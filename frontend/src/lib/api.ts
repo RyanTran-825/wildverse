@@ -31,6 +31,7 @@ export type SpeciesSummary = {
   is_cv_supported: boolean;
   gbif_taxon_key: number | null;
   primary_image: SpeciesImage | null;
+  environment?: string[] | null; // marine | brackish | freshwater | terrestrial
 };
 
 export type SpeciesList = {
@@ -104,6 +105,8 @@ export function listSpecies(params: {
   q?: string;
   group?: string;
   kingdom?: string;
+  env?: string;
+  sort?: string;
   slugs?: string[];
   limit?: number;
   offset?: number;
@@ -112,6 +115,8 @@ export function listSpecies(params: {
   if (params.q) query.set("q", params.q);
   if (params.group) query.set("group", params.group);
   if (params.kingdom) query.set("kingdom", params.kingdom);
+  if (params.env) query.set("env", params.env);
+  if (params.sort && params.sort !== "default") query.set("sort", params.sort);
   if (params.slugs?.length) query.set("slugs", params.slugs.join(","));
   query.set("limit", String(params.limit ?? 24));
   query.set("offset", String(params.offset ?? 0));

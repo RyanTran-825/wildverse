@@ -23,7 +23,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, Timestamps, UUIDPrimaryKey
@@ -63,6 +63,8 @@ class Species(UUIDPrimaryKey, Timestamps, Base):
     article_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Phiên bản cách lấy nội dung (xem CONTENT_VERSION trong app/etl/enrich.py)
     content_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Môi trường sống theo Catalogue of Life: marine | brackish | freshwater | terrestrial
+    environment: Mapped[list[str] | None] = mapped_column(ARRAY(String(20)))
     # Bản dịch máy (Claude) từ bài tiếng Anh, khi thiếu bài tiếng Việt. Không ghi đè bài gốc.
     article_vi_ai: Mapped[list | None] = mapped_column(JSONB)
     description_vi_ai: Mapped[str | None] = mapped_column(Text)
@@ -92,6 +94,8 @@ class Species(UUIDPrimaryKey, Timestamps, Base):
         Index("ix_species_listing", text("(status <> 'published')"), "scientific_name"),
         # Tìm chính xác theo tên khi từ khóa quá ngắn cho index trigram (vd. "Hổ")
         Index("ix_species_scientific_name_lower", text("lower(scientific_name)")),
+        # Lọc theo môi trường sống: environment @> '{marine}'
+        Index("ix_species_environment", "environment", postgresql_using="gin"),
         # Index trigram: tìm "tigr" vẫn ra "Panthera tigris" (cần extension pg_trgm)
         Index(
             "ix_species_scientific_name_trgm",

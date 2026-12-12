@@ -34,6 +34,8 @@ class SpeciesSummary(BaseModel):
     # stub: mới có tên (Catalogue of Life) | enriched: đã tìm, nguồn chưa có mô tả | published
     status: str = "published"
     family: str | None
+    # Môi trường sống (Catalogue of Life): marine | brackish | freshwater | terrestrial
+    environment: list[str] | None = None
     conservation_status: str | None
     is_cv_supported: bool
     gbif_taxon_key: int | None = None

@@ -8,8 +8,11 @@ from app.etl.load_col import load
 from app.models import Species, SpeciesName
 
 HEADER = (
-    "col:ID\tcol:parentID\tcol:status\tcol:rank\tcol:scientificName\tcol:authorship\tcol:extinct"
+    "col:ID\tcol:parentID\tcol:status\tcol:rank\tcol:scientificName\tcol:authorship"
+    "\tcol:extinct\tcol:environment"
 )
+# Cột environment (môi trường sống); giá trị lạ bị bỏ, giữ phần nhận ra được
+ENVIRONMENT = {"TIG": "terrestrial", "DUP1": "marine,brackish", "LEO": "terrestrial,space"}
 USAGES = [
     # Cây động vật: Biota > Animalia > Chordata > Mammalia > Carnivora > Felidae > Panthera
     ("B", "", "accepted", "unranked", "Biota", "", ""),
@@ -47,7 +50,10 @@ def make_zip(tmp_path):
     with zipfile.ZipFile(path, "w") as z:
         z.writestr(
             "NameUsage.tsv",
-            HEADER + "\n" + "\n".join("\t".join(r) for r in USAGES) + "\n",
+            HEADER
+            + "\n"
+            + "\n".join("\t".join((*r, ENVIRONMENT.get(r[0], ""))) for r in USAGES)
+            + "\n",
         )
         z.writestr(
             "VernacularName.tsv",
@@ -80,6 +86,10 @@ def test_load_builds_taxonomy_and_names(db_session, db_engine, tmp_path):
         "(Linnaeus, 1758)",
     )
     assert tiger.animal_group == "Mammals"
+    assert tiger.environment == ["terrestrial"]
+    assert rows["DUP1"].environment == ["brackish", "marine"]
+    assert rows["LEO"].environment == ["terrestrial"]
+    assert rows["ROSA"].environment is None
     assert tiger.status == "stub"
     assert tiger.slug == "panthera-tigris"
 

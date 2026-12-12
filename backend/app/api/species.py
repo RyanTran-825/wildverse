@@ -12,12 +12,12 @@ from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from sqlalchemy import func, literal_column, select, union
+from sqlalchemy import case, func, literal_column, select, union
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.session import SessionLocal, get_db
 from app.etl import enrich
-from app.models import Species, SpeciesName, SpeciesSource
+from app.models import ConservationAssessment, Species, SpeciesName, SpeciesSource
 from app.schemas.species import (
     ImageOut,
     NameOut,
@@ -37,6 +37,11 @@ VISIBLE = ("published", "enriched", "stub")
 COUNT_CAP = 10_000
 # Viết đúng như biểu thức trong index ix_species_listing để Postgres dùng được index đó
 NOT_PUBLISHED_FIRST = literal_column("species.status <> 'published'")
+
+ENVIRONMENTS = ("marine", "brackish", "freshwater", "terrestrial")
+SORTS = ("default", "name", "name_desc", "threat")
+# Mức nguy cấp theo IUCN, nặng nhất trước (EW: tuyệt chủng ngoài tự nhiên)
+THREAT_ORDER = ["EX", "EW", "CR", "EN", "VU", "NT", "LC", "DD"]
 
 
 def preferred_name(species: Species, language: str) -> str | None:
@@ -60,6 +65,7 @@ def to_summary(species: Species) -> SpeciesSummary:
         kingdom=species.kingdom,
         status=species.status,
         family=species.family,
+        environment=species.environment,
         conservation_status=conservation_status(species),
         is_cv_supported=species.is_cv_supported,
         gbif_taxon_key=species.gbif_taxon_key,
@@ -92,6 +98,18 @@ def list_species(
     ] = None,
     group: Annotated[str | None, Query(description="Mammals, Birds, Plants, Fungi, ...")] = None,
     kingdom: Annotated[str | None, Query(description="Animalia, Plantae, Fungi, ...")] = None,
+    env: Annotated[
+        str | None,
+        Query(pattern="^(marine|brackish|freshwater|terrestrial)$", description="Môi trường sống"),
+    ] = None,
+    sort: Annotated[
+        str,
+        Query(
+            pattern="^(default|name|name_desc|threat)$",
+            description="default: loài có nội dung trước · name / name_desc: theo tên · "
+            "threat: nguy cấp nhất trước (chỉ loài đã có đánh giá IUCN)",
+        ),
+    ] = "default",
     slugs: Annotated[
         str | None,
         Query(max_length=1000, description="Chỉ lấy các loài này: slug cách nhau bởi dấu phẩy"),
@@ -109,7 +127,38 @@ def list_species(
         wanted = [s.strip() for s in slugs.split(",") if s.strip()][:100]
         stmt = stmt.where(Species.slug.in_(wanted))
 
-    order_by = [NOT_PUBLISHED_FIRST, Species.scientific_name]
+    if env:
+        stmt = stmt.where(Species.environment.contains([env]))  # dùng index GIN
+
+    # Thường sắp xếp theo đúng biểu thức trong index (ix_species_listing, index tên): Postgres đi
+    # theo thứ tự index, gặp đủ 24 dòng khớp là dừng. Nhưng môi trường kèm thêm một bộ lọc khác
+    # có thể rất hiếm (vd. thú + trên cạn: ~130 loài trong 2,3 triệu): đi theo index nghĩa là quét
+    # gần hết bảng (5-6 giây). Khi đó dùng biểu thức không trùng index (COLLATE "C": cùng thứ tự
+    # với tên Latin) để Postgres lọc trước bằng index rồi mới sắp xếp vài trăm dòng còn lại.
+    # Lọc riêng môi trường thì không: hàng trăm nghìn dòng khớp, đi theo index nhanh hơn.
+    rare = bool(env and (group or kingdom or (q or "").strip()))
+    name = Species.scientific_name.collate("C") if rare else Species.scientific_name
+    first = literal_column("(species.status <> 'published')::int") if rare else NOT_PUBLISHED_FIRST
+    order_by = {
+        "default": [first, name],
+        "name": [name],
+        "name_desc": [name.desc()],
+        "threat": [name],
+    }[sort]
+    if sort == "threat":
+        # Mức nguy cấp nặng nhất của mỗi loài (một loài có thể có đánh giá từ nhiều nguồn)
+        rank = case(
+            {code: i for i, code in enumerate(THREAT_ORDER)},
+            value=ConservationAssessment.category,
+            else_=len(THREAT_ORDER),
+        )
+        threat = (
+            select(ConservationAssessment.species_id, func.min(rank).label("threat_rank"))
+            .group_by(ConservationAssessment.species_id)
+            .subquery()
+        )
+        stmt = stmt.join(threat, threat.c.species_id == Species.id)
+        order_by.insert(0, threat.c.threat_rank)
     query = (q or "").strip()
     if query:
         if len(query) < 3:

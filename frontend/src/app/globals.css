@@ -63,8 +63,33 @@ body {
   animation: pulse-ring 2.4s ease-out infinite;
 }
 
+/* Hoạt ảnh chân nhện tự nhiên (chỉ cử động khi nhện đang bò, đứng yên khi dừng) */
+@keyframes spider-gait {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+
+.spider-walking .spider-legs-a {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spider-gait 0.22s ease-in-out infinite;
+}
+
+.spider-walking .spider-legs-b {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spider-gait 0.22s ease-in-out infinite reverse;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .plate-dot-ring {
+  .plate-dot-ring,
+  .spider-walking .spider-legs-a,
+  .spider-walking .spider-legs-b {
     animation: none;
   }
 }
