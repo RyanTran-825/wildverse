@@ -245,6 +245,10 @@ def test_cover_falls_back_to_open_observation_then_commons(db_session, world, tm
         "pd",
         "John Keulemans",
     )
+    # Máy chủ ảnh thu nhỏ mới của Commons, đã bỏ ?utm_source=...
+    assert img.image_url == (
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Rosa.jpg/500px-Rosa.jpg"
+    )
     assert img.thumbnail_url.endswith("/250px-Rosa.jpg")
     assert img.large_url.endswith("/1280px-Rosa.jpg")
     assert img.source_url == "https://commons.wikimedia.org/wiki/File:Rosa.jpg"

@@ -81,8 +81,9 @@ export function FeaturedTreeShowcase({ items, locale, groups, iucn, noImageLabel
           width={1013}
           height={1800}
           sizes="(min-width: 1280px) 560px, (min-width: 1024px) 500px, 380px"
-          // Gốc cây cắm xuống dưới mặt đất một đoạn và mờ dần ở mép dưới, nên không còn vết cắt ngang
-          className="h-auto w-[340px] max-w-none translate-y-10 select-none opacity-20 drop-shadow-[0_18px_24px_rgba(7,23,16,0.12)] [mask-image:linear-gradient(to_bottom,black_86%,transparent_99%)] sm:w-[420px] lg:w-[500px] lg:opacity-100 xl:w-[560px]"
+          // Chân ảnh trùng mép dưới khu này: gò đất (z-10, phủ cả bề ngang) che kín gốc cây,
+          // nên gốc như chìm vào đất mà không thò xuống khu bản đồ. Mép dưới vẫn mờ dần.
+          className="h-auto w-[340px] max-w-none select-none opacity-20 drop-shadow-[0_18px_24px_rgba(7,23,16,0.12)] [mask-image:linear-gradient(to_bottom,black_86%,transparent_99%)] sm:w-[420px] lg:w-[500px] lg:opacity-100 xl:w-[560px]"
         />
       </div>
 

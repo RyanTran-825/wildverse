@@ -13,9 +13,10 @@ const INAT_SIZES: [number, string][] = [
   [1024, "large"],
 ];
 
-// Commons: .../thumb/a/ab/Ten.jpg/500px-Ten.jpg, chỉ tạo sẵn ở các cỡ chuẩn
-const COMMONS_THUMB = /^(https:\/\/upload\.wikimedia\.org\/.+\/thumb\/.+\/)\d+px-([^/]+)$/;
-const COMMONS_ORIGINAL = /^https:\/\/upload\.wikimedia\.org\//;
+// Commons: .../thumb/a/ab/Ten.jpg/500px-Ten.jpg (máy chủ upload. hoặc thumb.wikimedia.org,
+// có thể kèm ?utm_...), chỉ tạo sẵn ở các cỡ chuẩn
+const COMMONS_THUMB = /^(https:\/\/(?:upload|thumb)\.wikimedia\.org\/.+\/thumb\/.+\/)\d+px-([^/?]+)(?:\?.*)?$/;
+const COMMONS_ORIGINAL = /^https:\/\/(?:upload|thumb)\.wikimedia\.org\//;
 const COMMONS_SIZES = [250, 330, 500, 960, 1280, 1920];
 
 function sourceLoader({ src, width }: ImageLoaderProps) {
@@ -29,7 +30,7 @@ function sourceLoader({ src, width }: ImageLoaderProps) {
     const px = COMMONS_SIZES.find((s) => width <= s) ?? COMMONS_SIZES[COMMONS_SIZES.length - 1];
     return `${thumb[1]}${px}px-${thumb[2]}`;
   }
-  return src; // ảnh gốc Commons nhỏ (không có bản thu nhỏ): dùng nguyên
+  return src.split("?")[0]; // ảnh gốc Commons nhỏ (không có bản thu nhỏ): dùng nguyên
 }
 
 export function RemoteImage({ alt, ...props }: ImageProps) {

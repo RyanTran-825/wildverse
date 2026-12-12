@@ -530,8 +530,9 @@ def commons_photo(client: CachedClient, filename: str) -> InatPhoto | None:
     license_ = commons_license(meta.get("LicenseShortName", {}).get("value", ""))
     if not license_:
         return None
-    original, width = info["url"], info.get("width") or 0
-    medium = info.get("thumburl") or original
+    # Bỏ tham số theo dõi (?utm_source=...) mà Commons gắn vào URL ảnh
+    original, width = info["url"].split("?")[0], info.get("width") or 0
+    medium = (info.get("thumburl") or original).split("?")[0]
 
     def sized(px: int) -> str:
         # .../500px-Ten_file.jpg -> .../250px-Ten_file.jpg; ảnh gốc nhỏ hơn thì dùng ảnh gốc

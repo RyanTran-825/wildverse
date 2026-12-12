@@ -119,7 +119,7 @@ COMMONS_INFO = {
                 "imageinfo": [
                     {
                         "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Rosa.jpg",
-                        "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Rosa.jpg/500px-Rosa.jpg",
+                        "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Rosa.jpg/500px-Rosa.jpg?utm_source=commons.wikimedia.org",
                         "descriptionurl": "https://commons.wikimedia.org/wiki/File:Rosa.jpg",
                         "width": 2000,
                         "height": 1500,
