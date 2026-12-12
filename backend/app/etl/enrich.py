@@ -1,16 +1,18 @@
-"""Làm giàu nội dung cho một loài "stub" (mới có tên từ Catalogue of Life) khi có người mở trang.
+"""Làm giàu nội dung cho một loài khi có người mở trang (hoặc khi loài hiện trong kết quả tìm).
 
-Thứ tự lấy dữ liệu giống pipeline 38 loài (load_species.py), nhưng không cần file CSV:
-  1. GBIF: mã loài, hạng IUCN, tên thường vi/en
-  2. iNaturalist: tìm mã loài theo tên khoa học, lấy ảnh có giấy phép mở
-  3. Wikidata: tên tiếng Việt chuẩn + liên kết Wikipedia
-  4. Wikipedia: đoạn mô tả tóm tắt (vi, en)
+Nguồn: GBIF (mã loài, IUCN, tên thường), iNaturalist (ảnh đại diện + ảnh từ các quan sát),
+Wikidata (tên tiếng Việt, liên kết Wikipedia), Wikipedia (tóm tắt + toàn văn bài theo mục).
 
-Kết quả: status = 'published' nếu có mô tả, 'enriched' nếu đã thử mà nguồn chưa có gì
-(để không gọi lại API mỗi lần có người xem).
+Cho nhanh:
+- Hai chuỗi gọi mạng chạy SONG SONG: (GBIF -> Wikidata -> Wikipedia vi/en) và
+  (iNaturalist -> ảnh). Wikipedia tiếng Việt và tiếng Anh cũng gọi song song.
+  CachedClient giãn cách theo từng máy chủ nên gọi song song vẫn lịch sự với nguồn.
+- Tối đa 3 loài được làm cùng lúc (thread pool); hàng đợi có giới hạn để không dồn ứ.
+- Ghi vào database chỉ ở luồng chính của tác vụ (Session của SQLAlchemy không dùng chung
+  giữa các luồng được).
 
-Chạy nền: API gọi schedule() rồi run_enrichment() trong BackgroundTasks. Mỗi lúc chỉ làm một
-loài (khóa _worker_lock) để không dồn dập gọi API của các nguồn.
+content_version: mỗi lần nâng cấp cách lấy nội dung (vd. thêm toàn văn, thêm ảnh), tăng
+CONTENT_VERSION; loài có bản cũ sẽ được làm mới khi có người xem.
 """
 
 from __future__ import annotations
@@ -20,6 +22,9 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -30,18 +35,25 @@ from app.etl.load_species import (
     LICENSES,
     LoadReport,
     add_name,
+    fetch_photos,
     get_or_create_source,
     link_source,
-    load_images,
+    save_images,
 )
 from app.etl.sources import (
+    GbifTaxon,
+    InatPhoto,
+    WikidataEntity,
+    WikipediaSummary,
     clean_vi_name,
     gbif_match,
     gbif_vernacular_names,
     inat_taxon_lookup,
     looks_scientific,
+    title_from_url,
     vi_name_from_extract,
     wikidata_lookup,
+    wikipedia_article,
     wikipedia_summary,
 )
 from app.models import ConservationAssessment, Species
@@ -50,13 +62,75 @@ log = logging.getLogger(__name__)
 
 LICENSES.setdefault("Catalogue of Life", ("CC BY 4.0", "Catalogue of Life contributors"))
 
+# 1: tóm tắt Wikipedia + 6 ảnh · 2: toàn văn bài theo mục + tới 24 ảnh từ các quan sát
+CONTENT_VERSION = 2
+
 # Tên giới mà GBIF hiểu; giới khác (vd. virus theo cách xếp mới của COL) thì khớp không lọc giới
 GBIF_KINGDOMS = {"Animalia", "Plantae", "Fungi", "Chromista", "Protozoa", "Bacteria", "Archaea"}
+LANGS = ("vi", "en")
+
+
+@dataclass
+class Fetched:
+    """Mọi thứ lấy được từ mạng cho một loài, trước khi ghi vào database."""
+
+    taxon: GbifTaxon | None = None
+    vernacular: list[tuple[str, str]] = field(default_factory=list)
+    entity: WikidataEntity | None = None
+    summaries: dict[str, WikipediaSummary] = field(default_factory=dict)
+    articles: dict[str, list[dict] | None] = field(default_factory=dict)
+    inat_id: int | None = None
+    photos: list[InatPhoto] = field(default_factory=list)
+
+    @property
+    def gbif_key(self) -> int | None:
+        t = self.taxon
+        return t.key if t and t.match_type == "EXACT" and not t.is_synonym else None
+
+
+def _wikipedia(client: CachedClient, titles: dict[str, str], name: str, out: Fetched) -> None:
+    """Tóm tắt + toàn văn của từng ngôn ngữ, hai ngôn ngữ chạy song song."""
+
+    def one(lang: str) -> tuple[str, WikipediaSummary | None, list[dict] | None]:
+        summary = wikipedia_summary(client, lang, titles.get(lang) or name)
+        article = wikipedia_article(client, lang, title_from_url(summary.url)) if summary else None
+        return lang, summary, article
+
+    with ThreadPoolExecutor(len(LANGS)) as pool:
+        for lang, summary, article in pool.map(one, LANGS):
+            if summary:
+                out.summaries[lang] = summary
+            out.articles[lang] = article
+
+
+def fetch_all(client: CachedClient, name: str, kingdom: str | None, inat_id: int | None) -> Fetched:
+    out = Fetched()
+
+    def gbif_and_wiki() -> None:
+        out.taxon = gbif_match(client, name, kingdom if kingdom in GBIF_KINGDOMS else None)
+        key = out.gbif_key
+        with ThreadPoolExecutor(2) as pool:
+            vernacular = pool.submit(gbif_vernacular_names, client, key) if key else None
+            entity = pool.submit(wikidata_lookup, client, key, name)
+            out.entity = entity.result()
+            out.vernacular = vernacular.result() if vernacular else []
+        _wikipedia(client, out.entity.wiki_titles if out.entity else {}, name, out)
+
+    def inat() -> None:
+        out.inat_id = inat_id or inat_taxon_lookup(client, name)
+        out.photos = fetch_photos(client, out.inat_id)
+
+    with ThreadPoolExecutor(2) as pool:
+        for task in [pool.submit(gbif_and_wiki), pool.submit(inat)]:
+            task.result()  # lỗi ở luồng con được ném lại ở đây
+    return out
 
 
 def enrich_species(db: Session, client: CachedClient, species: Species) -> LoadReport:
+    """Loài chỉ có tên -> đủ nội dung. Đọc mạng song song, ghi DB ở luồng hiện tại."""
     report = LoadReport()
     name = species.scientific_name
+    got = fetch_all(client, name, species.kingdom, species.inat_taxon_id)
 
     def has_preferred_vi() -> bool:
         return any(n.language == "vi" and n.is_preferred for n in species.names)
@@ -67,51 +141,42 @@ def enrich_species(db: Session, client: CachedClient, species: Species) -> LoadR
         )
         link_source(db, species, col_source, "taxonomy")
 
-    # 1. GBIF. Chỉ nhận khớp chính xác: khớp gần đúng dễ gán nhầm sang loài khác
-    kingdom = species.kingdom if species.kingdom in GBIF_KINGDOMS else None
-    taxon = gbif_match(client, name, kingdom)
-    gbif_key: int | None = None
-    if taxon and taxon.match_type == "EXACT" and not taxon.is_synonym:
-        gbif_key = taxon.key
+    # GBIF: chỉ nhận khớp chính xác (khớp gần đúng dễ gán nhầm sang loài khác)
+    if got.gbif_key:
         taken = db.scalar(
-            select(Species.id).where(Species.gbif_taxon_key == gbif_key, Species.id != species.id)
+            select(Species.id).where(
+                Species.gbif_taxon_key == got.gbif_key, Species.id != species.id
+            )
         )
         if species.gbif_taxon_key is None and not taken:
-            species.gbif_taxon_key = gbif_key
-        gbif_source = get_or_create_source(db, "GBIF", f"https://www.gbif.org/species/{gbif_key}")
-        if taxon.iucn_code and not species.conservation:
+            species.gbif_taxon_key = got.gbif_key
+        gbif_source = get_or_create_source(
+            db, "GBIF", f"https://www.gbif.org/species/{got.gbif_key}"
+        )
+        if got.taxon and got.taxon.iucn_code and not species.conservation:
             species.conservation.append(
-                ConservationAssessment(category=taxon.iucn_code, source="IUCN via GBIF")
+                ConservationAssessment(category=got.taxon.iucn_code, source="IUCN via GBIF")
             )
             link_source(db, species, gbif_source, "conservation")
-        for vname, lang in gbif_vernacular_names(client, gbif_key):
+        for vname, lang in got.vernacular:
             if lang == "vi":
                 if looks_scientific(vname):
                     continue
                 vname = clean_vi_name(vname)
             add_name(species, vname, lang, "GBIF")
 
-    # 2. iNaturalist: mã loài (để lấy ảnh)
-    if species.inat_taxon_id is None:
-        species.inat_taxon_id = inat_taxon_lookup(client, name)
-
-    # 3. Wikidata
-    entity = wikidata_lookup(client, gbif_key, name)
-    wiki_titles: dict[str, str] = {}
-    if entity is not None:
-        species.wikidata_id = entity.qid
-        wiki_titles = entity.wiki_titles
-        label_vi = entity.labels.get("vi")
+    if got.entity is not None:
+        species.wikidata_id = got.entity.qid
+        label_vi = got.entity.labels.get("vi")
         if label_vi and not looks_scientific(label_vi) and not has_preferred_vi():
             wd_source = get_or_create_source(
-                db, "Wikidata", f"https://www.wikidata.org/wiki/{entity.qid}"
+                db, "Wikidata", f"https://www.wikidata.org/wiki/{got.entity.qid}"
             )
             add_name(species, clean_vi_name(label_vi), "vi", "Wikidata", preferred=True)
             link_source(db, species, wd_source, "common_name_vi")
 
-    # 4. Wikipedia
-    for lang in ("vi", "en"):
-        summary = wikipedia_summary(client, lang, wiki_titles.get(lang) or name)
+    for lang in LANGS:
+        summary = got.summaries.get(lang)
         if summary is None:
             continue
         setattr(species, f"description_{lang}", summary.extract)
@@ -123,42 +188,96 @@ def enrich_species(db: Session, client: CachedClient, species: Species) -> LoadR
             if guessed:
                 add_name(species, clean_vi_name(guessed), "vi", "Wikipedia", preferred=True)
                 link_source(db, species, wp_source, "common_name_vi")
+    _apply_articles(species, got)
 
-    load_images(db, client, species, report)
+    species.inat_taxon_id = got.inat_id
+    save_images(db, species, got.photos, report)
 
     species.status = (
         "published" if (species.description_vi or species.description_en) else "enriched"
     )
+    species.content_version = CONTENT_VERSION
     db.commit()
     return report
 
 
+def _apply_articles(species: Species, got: Fetched) -> None:
+    for lang in LANGS:
+        setattr(species, f"article_{lang}", got.articles.get(lang))
+    species.article_fetched_at = datetime.now(UTC)
+
+
+def refresh_content(db: Session, client: CachedClient, species: Species) -> None:
+    """Loài đã có nội dung theo cách lấy cũ: chỉ lấy lại toàn văn bài và bộ ảnh."""
+    urls = {lang: getattr(species, f"wikipedia_url_{lang}") for lang in LANGS}
+    name, inat_id = species.scientific_name, species.inat_taxon_id
+    got = Fetched()
+
+    def articles() -> None:
+        def one(lang: str) -> tuple[str, list[dict] | None]:
+            url = urls[lang]
+            return lang, wikipedia_article(client, lang, title_from_url(url)) if url else None
+
+        with ThreadPoolExecutor(len(LANGS)) as pool:
+            got.articles.update(pool.map(one, LANGS))
+
+    def photos() -> None:
+        got.inat_id = inat_id or inat_taxon_lookup(client, name)
+        got.photos = fetch_photos(client, got.inat_id)
+
+    with ThreadPoolExecutor(2) as pool:
+        for task in [pool.submit(articles), pool.submit(photos)]:
+            task.result()
+
+    _apply_articles(species, got)
+    species.inat_taxon_id = got.inat_id
+    save_images(db, species, got.photos, LoadReport())
+    species.content_version = CONTENT_VERSION
+    db.commit()
+
+
+def needs_work(species: Species) -> bool:
+    """Loài chỉ có tên, hoặc có nội dung lấy theo cách cũ (thiếu toàn văn, ít ảnh)."""
+    return species.status == "stub" or (
+        species.status in ("published", "enriched")
+        and (species.content_version or 0) < CONTENT_VERSION
+    )
+
+
 # ---------------------------------------------------------------- chạy nền
 
-_worker_lock = threading.Lock()  # mỗi lúc làm một loài
+MAX_WORKERS = 3  # số loài làm cùng lúc
+MAX_PENDING = 40  # hàng đợi đầy thì bỏ qua yêu cầu mới (người xem mở lại trang sẽ xếp lại)
+RETRY_AFTER_S = 600  # lỗi (mạng, API) thì 10 phút sau mới thử lại loài đó
+
+_executor = ThreadPoolExecutor(MAX_WORKERS, thread_name_prefix="enrich")
 _state_lock = threading.Lock()
 _pending: set[uuid.UUID] = set()
 _failed_at: dict[uuid.UUID, float] = {}
-RETRY_AFTER_S = 600  # lỗi (mạng, API) thì 10 phút sau mới thử lại loài đó
 _client: CachedClient | None = None
 
 
 def default_client() -> CachedClient:
     global _client
     if _client is None:
-        _client = CachedClient(CACHE_DIR, min_interval=0.5)
+        _client = CachedClient(CACHE_DIR, min_interval=0.3)
     return _client
 
 
 def schedule(species_id: uuid.UUID) -> bool:
-    """Đánh dấu loài cần làm giàu. False nếu đang làm, hoặc vừa lỗi chưa đến lúc thử lại."""
+    """Đánh dấu loài cần làm. False nếu đang làm, hàng đợi đầy, hoặc vừa lỗi."""
     with _state_lock:
-        if species_id in _pending:
+        if species_id in _pending or len(_pending) >= MAX_PENDING:
             return False
         if time.monotonic() - _failed_at.get(species_id, -RETRY_AFTER_S) < RETRY_AFTER_S:
             return False
         _pending.add(species_id)
         return True
+
+
+def submit(species_id: uuid.UUID, session_factory: Callable[[], Session]) -> None:
+    """Đưa vào thread pool rồi trả về ngay (không giữ request hay tác vụ nền khác)."""
+    _executor.submit(run_enrichment, species_id, session_factory)
 
 
 def run_enrichment(
@@ -167,11 +286,14 @@ def run_enrichment(
     client_factory: Callable[[], CachedClient] = default_client,
 ) -> None:
     try:
-        with _worker_lock, session_factory() as db:
+        with session_factory() as db:
             species = db.get(Species, species_id)
-            if species is not None and species.status == "stub":
+            if species is not None and needs_work(species):
                 started = time.monotonic()
-                enrich_species(db, client_factory(), species)
+                if species.status == "stub":
+                    enrich_species(db, client_factory(), species)
+                else:
+                    refresh_content(db, client_factory(), species)
                 log.info(
                     "Làm giàu %s -> %s (%.1fs)",
                     species.scientific_name,

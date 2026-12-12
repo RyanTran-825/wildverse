@@ -57,6 +57,9 @@ export type SpeciesDetail = SpeciesSummary & {
   description_en: string | null;
   wikipedia_url_vi: string | null;
   wikipedia_url_en: string | null;
+  article_vi: { title: string; level: number; text: string }[] | null;
+  article_en: { title: string; level: number; text: string }[] | null;
+  article_pending: boolean; // backend đang lấy thêm nội dung, trang nên tự làm mới
   inat_taxon_id: number | null;
   wikidata_id: string | null;
   names: { name: string; language: string; is_preferred: boolean; is_synonym: boolean; source: string }[];

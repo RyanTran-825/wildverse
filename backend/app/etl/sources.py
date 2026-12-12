@@ -196,6 +196,119 @@ def wikipedia_summary(client: CachedClient, lang: str, title: str) -> WikipediaS
     return WikipediaSummary(extract=data["extract"].strip(), url=page_url)
 
 
+# Mục cuối bài không phải nội dung về loài: bỏ (cả các mục con bên dưới)
+SKIP_SECTIONS = {
+    "tham khảo",
+    "chú thích",
+    "liên kết ngoài",
+    "xem thêm",
+    "đọc thêm",
+    "ghi chú",
+    "hình ảnh",
+    "thư viện ảnh",
+    "nguồn",
+    "tài liệu",
+    "tài liệu tham khảo",
+    "references",
+    "notes",
+    "external links",
+    "see also",
+    "further reading",
+    "bibliography",
+    "sources",
+    "gallery",
+    "footnotes",
+    "citations",
+}
+# Bài rất dài (bài "Hổ" tiếng Việt ~80.000 ký tự): mỗi mục giữ vài đoạn đầu, tổng có giới hạn.
+# Đủ để đọc trọn ý từng mục; phần còn lại đọc trên Wikipedia.
+SECTION_MAX_CHARS = 1_200
+ARTICLE_MAX_CHARS = 20_000
+
+
+def _trim_paragraphs(text: str, limit: int) -> str:
+    """Cắt ở ranh giới đoạn văn (không cắt giữa câu); đoạn đầu quá dài thì cắt ở cuối câu."""
+    kept, total = [], 0
+    for para in text.split("\n"):
+        if total + len(para) > limit:
+            if not kept:
+                cut = para[:limit]
+                end = cut.rfind(". ")
+                kept.append((cut[: end + 1] if end > 0 else cut).rstrip() + " …")
+            else:
+                kept[-1] = kept[-1] + " …"
+            break
+        kept.append(para)
+        total += len(para)
+    return "\n".join(kept)
+
+
+def wikipedia_article(client: CachedClient, lang: str, title: str) -> list[dict] | None:
+    """Toàn văn bài Wikipedia dạng chữ thuần, tách theo mục.
+
+    Trả về [{"title": "", "level": 1, "text": "..."}, {"title": "Phân bố", "level": 2, ...}];
+    mục đầu (title rỗng) là phần mở đầu. Dùng API TextExtracts của MediaWiki.
+    """
+    data = client.get_json(
+        f"https://{lang}.wikipedia.org/w/api.php",
+        {
+            "action": "query",
+            "prop": "extracts",
+            "explaintext": "1",
+            "exsectionformat": "wiki",
+            "redirects": "1",
+            "titles": title,
+            "format": "json",
+            "formatversion": "2",
+        },
+    )
+    pages = (data or {}).get("query", {}).get("pages", [])
+    if not pages or pages[0].get("missing") or not pages[0].get("extract"):
+        return None
+
+    sections: list[dict] = [{"title": "", "level": 1, "lines": []}]
+    skip_below: int | None = None  # đang ở trong mục bị bỏ ở cấp này
+    for line in pages[0]["extract"].splitlines():
+        heading = re.fullmatch(r"(={2,6})\s*(.*?)\s*\1", line.strip())
+        if heading:
+            level = len(heading.group(1))
+            name = heading.group(2)
+            if skip_below is not None and level > skip_below:
+                continue
+            skip_below = level if name.casefold() in SKIP_SECTIONS else None
+            if skip_below is None:
+                sections.append({"title": name, "level": level, "lines": []})
+            continue
+        if skip_below is None and line.strip():
+            sections[-1]["lines"].append(line.strip())
+
+    result, total = [], 0
+    for sec in sections:
+        text = _trim_paragraphs("\n".join(sec["lines"]).strip(), SECTION_MAX_CHARS)
+        if not text and not sec["title"]:
+            continue
+        if total + len(text) > ARTICLE_MAX_CHARS:
+            break
+        total += len(text)
+        # Giữ cả mục chỉ có tiêu đề (vd. "Tập tính" mà nội dung nằm hết ở các mục con)
+        result.append({"title": sec["title"], "level": sec["level"], "text": text})
+
+    # Bỏ tiêu đề rỗng không có mục con nào theo sau (mục con bị bỏ hoặc bị cắt vì quá dài)
+    cleaned: list[dict] = []
+    for i, sec in enumerate(result):
+        nxt = result[i + 1] if i + 1 < len(result) else None
+        if sec["text"] or (nxt and nxt["level"] > sec["level"]):
+            cleaned.append(sec)
+    return cleaned or None
+
+
+def title_from_url(url: str) -> str:
+    """https://vi.wikipedia.org/wiki/H%E1%BB%95 -> "Hổ" (tiêu đề chuẩn sau chuyển hướng)."""
+    from urllib.parse import unquote
+
+    return unquote(url.rsplit("/wiki/", 1)[-1]).replace("_", " ")
+
+
 INAT_API = "https://api.inaturalist.org/v1"
 # Giấy phép cho phép hiển thị lại kèm ghi công. Loại: không giấy phép (All rights reserved)
 # và các bản ND (cấm chỉnh sửa) vì giao diện sẽ cắt/thu nhỏ ảnh.
@@ -225,6 +338,64 @@ def _size_url(photo: dict, size: str) -> str | None:
         return photo[f"{size}_url"]
     url = photo.get("url") or ""
     return url.replace("/square.", f"/{size}.") if "/square." in url else None
+
+
+def _to_photo(p: dict) -> InatPhoto | None:
+    """Ảnh iNaturalist -> InatPhoto; None nếu giấy phép không cho hiển thị lại."""
+    license_ = p.get("license_code")
+    medium = _size_url(p, "medium")
+    if license_ not in DISPLAY_LICENSES or not medium:
+        return None
+    dims = p.get("original_dimensions") or {}
+    return InatPhoto(
+        id=p["id"],
+        thumbnail_url=_size_url(p, "small") or medium,
+        image_url=medium,
+        large_url=_size_url(p, "large"),
+        attribution=p.get("attribution", ""),
+        photographer=p.get("attribution_name") or photographer_from(p.get("attribution", "")),
+        license=license_,
+        width=dims.get("width"),
+        height=dims.get("height"),
+    )
+
+
+def photographer_from(attribution: str) -> str | None:
+    """ "(c) Stan Rullman, some rights reserved (CC BY)" -> "Stan Rullman".
+
+    Ảnh trong /v1/observations không có trường attribution_name như /v1/taxa.
+    """
+    match = re.match(r"\(c\)\s*(.+?),\s*(some|no) rights", attribution)
+    return match.group(1).strip() if match else None
+
+
+def inat_observation_photos(
+    client: CachedClient, taxon_id: int, limit: int = 18
+) -> list[InatPhoto]:
+    """Ảnh từ các quan sát đã được cộng đồng xác minh (research grade), nhiều lượt bình chọn
+    trước. Mỗi quan sát lấy một ảnh để bộ sưu tập đa dạng: nhiều cá thể, góc chụp, nơi sống.
+    """
+    data = client.get_json(
+        f"{INAT_API}/observations",
+        {
+            "taxon_id": taxon_id,
+            "quality_grade": "research",
+            "photos": "true",
+            "photo_license": ",".join(sorted(DISPLAY_LICENSES)),
+            "order_by": "votes",
+            "per_page": 40,
+        },
+    )
+    photos: list[InatPhoto] = []
+    for obs in (data or {}).get("results", []):
+        for raw in obs.get("photos") or []:
+            photo = _to_photo(raw)
+            if photo:
+                photos.append(photo)
+                break  # một ảnh mỗi quan sát
+        if len(photos) >= limit:
+            break
+    return photos
 
 
 def inat_taxon_photos(client: CachedClient, taxon_id: int, limit: int = 6) -> list[InatPhoto]:

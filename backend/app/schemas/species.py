@@ -80,6 +80,12 @@ class Taxonomy(BaseModel):
     genus: str | None
 
 
+class ArticleSection(BaseModel):
+    title: str  # rỗng = phần mở đầu
+    level: int  # 2 = mục, 3 = mục con...
+    text: str  # các đoạn cách nhau bằng xuống dòng
+
+
 class SpeciesDetail(SpeciesSummary):
     authorship: str | None = None
     col_id: str | None = None
@@ -88,6 +94,10 @@ class SpeciesDetail(SpeciesSummary):
     description_en: str | None
     wikipedia_url_vi: str | None
     wikipedia_url_en: str | None
+    article_vi: list[ArticleSection] | None = None
+    article_en: list[ArticleSection] | None = None
+    # true: backend đang lấy thêm nội dung chạy nền, trang nên tự làm mới
+    article_pending: bool = False
     inat_taxon_id: int | None
     wikidata_id: str | None
     names: list[NameOut]

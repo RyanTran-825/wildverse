@@ -81,7 +81,7 @@ export const vi = {
   species: {
     back: "← Tất cả loài",
     overview: "Giới thiệu",
-    readMore: "Đọc tiếp trên Wikipedia (CC BY-SA 4.0)",
+    readMore: "Trích (có lược bớt) từ Wikipedia, giấy phép CC BY-SA 4.0. Đọc bài đầy đủ",
     onlyOtherLanguage: "Chưa có mô tả tiếng Việt, đang hiển thị bản tiếng Anh.",
     noDescription: "Chưa có mô tả.",
     enriching:
@@ -89,10 +89,18 @@ export const vi = {
     enrichedEmpty:
       "Các nguồn mở chưa có mô tả cho loài này. Trang hiện có tên khoa học và vị trí phân loại từ Catalogue of Life.",
     authorship: "Tác giả đặt tên",
+    articleLoading: "Đang tải toàn văn bài viết từ Wikipedia. Trang sẽ tự cập nhật sau vài giây.",
+    contents: "Nội dung",
+    moreInOther: "Wikipedia tiếng Việt chỉ có vài dòng về loài này. Đọc thêm bản tiếng Anh (dài hơn)",
     taxonomy: "Phân loại học",
     ranks: { kingdom: "Giới", phylum: "Ngành", class: "Lớp", order: "Bộ", family: "Họ", genus: "Chi", species: "Loài" },
     otherNames: "Tên khác",
     gallery: "Hình ảnh",
+    morePhotos: "Xem thêm ảnh trên iNaturalist",
+    photoClose: "Đóng",
+    photoPrev: "Ảnh trước",
+    photoNext: "Ảnh sau",
+    photoCounter: "Ảnh {i} / {n}",
     distribution: "Phân bố",
     sources: "Nguồn tham khảo",
     cvSupported: "Loài này nằm trong danh sách mô hình nhận diện ảnh sẽ hỗ trợ.",

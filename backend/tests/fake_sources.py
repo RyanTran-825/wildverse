@@ -77,6 +77,29 @@ INAT_TAXON = {
 }
 
 
+ARTICLE = {
+    "vi": (
+        "Hổ là loài thú lớn nhất họ Mèo.\nĐoạn mở đầu thứ hai.\n\n"
+        "== Mô tả ==\nThân dài, lông vằn.\n\n=== Kích thước ===\nCon đực nặng tới 300 kg.\n\n"
+        "== Tập tính ==\n=== Săn mồi ===\nSăn đêm.\n\n"
+        "== Văn hóa ==\n=== Liên kết ngoài ===\nBỏ đi.\n\n"
+        "== Tham khảo ==\nSách A.\n\n=== Mục con của tham khảo ===\nBỏ đi.\n\n"
+        "== Phân bố ==\nChâu Á.\n"
+    ),
+    "en": "The tiger is the largest living cat.\n\n== Description ==\nStriped coat.\n",
+}
+
+
+# /v1/observations: mỗi quan sát có thể nhiều ảnh; chỉ lấy ảnh đầu có giấy phép mở
+INAT_OBSERVATIONS = {
+    "results": [
+        {"id": 1, "photos": [inat_photo(201, "cc-by")["photo"], inat_photo(202, "cc-by")["photo"]]},
+        {"id": 2, "photos": [inat_photo(203, None)["photo"], inat_photo(204, "cc0")["photo"]]},
+        {"id": 3, "photos": [inat_photo(101, "cc-by-nc")["photo"]]},  # trùng ảnh đại diện
+    ]
+}
+
+
 def summary(lang: str, text: str) -> dict:
     return {
         "type": "standard",
@@ -106,12 +129,28 @@ def handler(request: httpx.Request) -> httpx.Response:
         if params.get("q") == "Panthera tigris":
             return httpx.Response(
                 200,
-                json={"results": [{"id": 41945, "name": "Panthera tigris altaica"},
-                                  {"id": 41944, "name": "Panthera tigris"}]},
+                json={
+                    "results": [
+                        {"id": 41945, "name": "Panthera tigris altaica"},
+                        {"id": 41944, "name": "Panthera tigris"},
+                    ]
+                },
             )
+        return httpx.Response(200, json={"results": []})
+    if url.startswith("https://api.inaturalist.org/v1/observations?"):
+        if params.get("taxon_id") == "41944":
+            return httpx.Response(200, json=INAT_OBSERVATIONS)
         return httpx.Response(200, json={"results": []})
     if "api.inaturalist.org/v1/taxa/41944" in url:
         return httpx.Response(200, json=INAT_TAXON)
+    if request.url.path == "/w/api.php":
+        # Toàn văn bài (TextExtracts). Trang tóm tắt giả trỏ tới /wiki/X nên tiêu đề là "X"
+        if params.get("titles") != "X":
+            return httpx.Response(200, json={"query": {"pages": [{"missing": True}]}})
+        lang = request.url.host.split(".")[0]
+        return httpx.Response(
+            200, json={"query": {"pages": [{"title": "X", "extract": ARTICLE[lang]}]}}
+        )
     if "wikipedia.org" in url and not any(
         t in request.url.path for t in ("H%E1%BB%95", "Hổ", "Tiger", "Panthera")
     ):

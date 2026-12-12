@@ -1,5 +1,7 @@
 """Loài "stub" từ Catalogue of Life: hiện trong danh sách, làm giàu khi mở trang."""
 
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy import select
 
@@ -28,6 +30,8 @@ def world(db_session):
         kingdom="Animalia",
         status="published",
         description_vi="Gà rừng.",
+        article_fetched_at=datetime.now(UTC),
+        content_version=enrich.CONTENT_VERSION,
     )
     tiger = stub(
         slug="panthera-tigris",
@@ -124,7 +128,20 @@ def test_enrich_species_fills_content(db_session, world, tmp_path):
     assert tiger.description_vi.startswith("Hổ là")
     assert tiger.conservation[0].category == "EN"
     assert {(n.language, n.name) for n in tiger.names} >= {("vi", "Hổ"), ("en", "Tiger")}
-    assert [i.license for i in tiger.images] == ["cc-by-nc", "cc-by-sa"]
+    assert [i.license for i in tiger.images] == ["cc-by-nc", "cc-by-sa", "cc-by", "cc0"]
+    assert tiger.content_version == enrich.CONTENT_VERSION
+    # Toàn văn bài Wikipedia theo mục; bỏ mục "Tham khảo" và mục con của nó
+    assert [(s["title"], s["level"]) for s in tiger.article_vi] == [
+        ("", 1),
+        ("Mô tả", 2),
+        ("Kích thước", 3),
+        ("Tập tính", 2),  # chỉ có tiêu đề, nội dung ở mục con: vẫn giữ
+        ("Săn mồi", 3),
+        ("Phân bố", 2),  # "Văn hóa" rỗng sau khi bỏ mục con: bị bỏ
+    ]
+    assert tiger.article_vi[0]["text"] == "Hổ là loài thú lớn nhất họ Mèo.\nĐoạn mở đầu thứ hai."
+    assert tiger.article_en[1] == {"title": "Description", "level": 2, "text": "Striped coat."}
+    assert tiger.article_fetched_at is not None
     providers = {s.data_source.provider for s in tiger.sources}
     assert {"Catalogue of Life", "GBIF", "Wikipedia"} <= providers
 
@@ -145,3 +162,40 @@ def test_failed_enrichment_waits_before_retry(db_session, world):
     assert enrich.schedule(tiger_id)
     enrich.run_enrichment(tiger_id, lambda: db_session, broken_client)
     assert not enrich.schedule(tiger_id)  # vừa lỗi: chưa thử lại ngay
+
+
+def test_short_query_matches_exact_name(api_client, world):
+    world["rose"].names.append(SpeciesName(name="Hồ", language="vi", source="manual"))
+    from sqlalchemy.orm import object_session
+
+    object_session(world["rose"]).commit()
+    body = api_client.get("/api/v1/species", params={"q": "hồ"}).json()
+    assert [i["slug"] for i in body["items"]] == ["rosa-chinensis"]
+    assert api_client.get("/api/v1/species", params={"q": "h"}).json()["total"] == 0
+
+
+def test_published_without_article_fetches_it(api_client, db_session, world, tmp_path):
+    rose = world["rose"]
+    rose.status, rose.wikipedia_url_vi = "published", "https://vi.wikipedia.org/wiki/X"
+    db_session.commit()
+    calls = []
+    app.dependency_overrides[species_api.get_enrichment_runner] = lambda: calls.append
+    body = api_client.get("/api/v1/species/rosa-chinensis").json()
+    assert body["article_pending"] is True
+    assert calls == [rose.id]
+
+    client = CachedClient(tmp_path / "cache", min_interval=0, client=fake_http_client())
+    rose_id = rose.id
+    enrich.run_enrichment(rose_id, lambda: db_session, lambda: client)
+    rose = db_session.get(Species, rose_id)  # run_enrichment đóng session: đọc lại
+    assert rose.article_vi[1]["title"] == "Mô tả"
+    assert rose.status == "published"  # chỉ lấy bài, không làm lại từ đầu
+
+
+def test_search_prefetches_visible_stubs(api_client, world):
+    calls = []
+    app.dependency_overrides[species_api.get_enrichment_runner] = lambda: calls.append
+    api_client.get("/api/v1/species")  # trang mặc định: không lấy sẵn
+    assert calls == []
+    api_client.get("/api/v1/species", params={"group": "Plants"})
+    assert calls == [world["rose"].id]

@@ -44,7 +44,7 @@ def test_species_detail_includes_sources(api_client, loaded_tiger):
     assert body["description_vi"].startswith("Hổ là")
     licenses = {s["provider"]: s["license"] for s in body["sources"]}
     assert licenses["Wikipedia"] == "CC BY-SA 4.0"
-    assert [img["license"] for img in body["images"]] == ["cc-by-nc", "cc-by-sa"]
+    assert [img["license"] for img in body["images"]] == ["cc-by-nc", "cc-by-sa", "cc-by", "cc0"]
     assert body["images"][0]["attribution"].startswith("(c) Người chụp 101")
 
 

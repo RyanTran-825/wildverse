@@ -5,8 +5,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-const INTERVAL_MS = 4000;
-const MAX_TRIES = 10; // ~40 giây; nguồn chậm hơn thì người xem tự tải lại trang
+const INTERVAL_MS = 2500;
+const MAX_TRIES = 16; // ~40 giây; nguồn chậm hơn thì người xem tự tải lại trang
 
 export function EnrichmentWatcher({ message }: { message: string }) {
   const router = useRouter();

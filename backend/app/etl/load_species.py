@@ -20,9 +20,11 @@ from sqlalchemy.orm import Session
 
 from app.etl.http import CachedClient
 from app.etl.sources import (
+    InatPhoto,
     clean_vi_name,
     gbif_match,
     gbif_vernacular_names,
+    inat_observation_photos,
     inat_taxon_photos,
     looks_scientific,
     vi_name_from_extract,
@@ -216,13 +218,29 @@ def load_one(db: Session, client: CachedClient, row: dict, report: LoadReport) -
     report.loaded.append(input_name)
 
 
-def load_images(db: Session, client: CachedClient, species: Species, report: LoadReport) -> None:
+MAX_IMAGES = 24  # ảnh hiển thị mỗi loài: ảnh đại diện + ảnh từ các quan sát
+
+
+def fetch_photos(client: CachedClient, inat_taxon_id: int | None) -> list[InatPhoto]:
+    """Ảnh đại diện (cộng đồng chọn) trước, rồi ảnh từ các quan sát được xác minh."""
+    if not inat_taxon_id:
+        return []
+    photos = inat_taxon_photos(client, inat_taxon_id)
+    seen = {p.id for p in photos}
+    for photo in inat_observation_photos(client, inat_taxon_id, limit=MAX_IMAGES):
+        if len(photos) >= MAX_IMAGES:
+            break
+        if photo.id not in seen:
+            photos.append(photo)
+            seen.add(photo.id)
+    return photos
+
+
+def save_images(db: Session, species: Species, photos: list[InatPhoto], report: LoadReport) -> None:
+    """Dựng lại danh sách ảnh của loài (chạy lại không tạo bản trùng)."""
     species.images.clear()
     db.flush()
-    if not species.inat_taxon_id:
-        return
-    photos = inat_taxon_photos(client, species.inat_taxon_id)
-    for position, photo in enumerate(photos):
+    for photo in photos:
         used_elsewhere = db.scalar(
             select(SpeciesImage.id).where(
                 SpeciesImage.source == "iNaturalist",
@@ -232,6 +250,7 @@ def load_images(db: Session, client: CachedClient, species: Species, report: Loa
         )
         if used_elsewhere:
             continue
+        position = len(species.images)
         species.images.append(
             SpeciesImage(
                 source="iNaturalist",
@@ -256,6 +275,10 @@ def load_images(db: Session, client: CachedClient, species: Species, report: Loa
         link_source(db, species, inat_source, "images")
     else:
         report.warnings.append(f"{species.scientific_name}: không có ảnh giấy phép mở")
+
+
+def load_images(db: Session, client: CachedClient, species: Species, report: LoadReport) -> None:
+    save_images(db, species, fetch_photos(client, species.inat_taxon_id), report)
 
 
 def run(db: Session, client: CachedClient, csv_path: Path, limit: int | None = None) -> LoadReport:

@@ -83,7 +83,7 @@ export const en: typeof vi = {
   species: {
     back: "← All species",
     overview: "Overview",
-    readMore: "Read more on Wikipedia (CC BY-SA 4.0)",
+    readMore: "Excerpted (shortened) from Wikipedia under CC BY-SA 4.0. Read the full article",
     onlyOtherLanguage: "No English description yet; showing the Vietnamese one.",
     noDescription: "No description yet.",
     enriching:
@@ -91,6 +91,9 @@ export const en: typeof vi = {
     enrichedEmpty:
       "Open sources have no description of this species yet. The page shows its scientific name and classification from the Catalogue of Life.",
     authorship: "Named by",
+    articleLoading: "Loading the full Wikipedia article. This page will update in a few seconds.",
+    contents: "Contents",
+    moreInOther: "The English Wikipedia has only a few lines on this species. Read the longer Vietnamese article",
     taxonomy: "Taxonomy",
     ranks: {
       kingdom: "Kingdom",
@@ -103,6 +106,11 @@ export const en: typeof vi = {
     },
     otherNames: "Also known as",
     gallery: "Gallery",
+    morePhotos: "More photos on iNaturalist",
+    photoClose: "Close",
+    photoPrev: "Previous photo",
+    photoNext: "Next photo",
+    photoCounter: "Photo {i} of {n}",
     distribution: "Distribution",
     sources: "References",
     cvSupported: "This species will be supported by the image recognition model.",

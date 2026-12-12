@@ -23,6 +23,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, Timestamps, UUIDPrimaryKey
@@ -56,6 +57,12 @@ class Species(UUIDPrimaryKey, Timestamps, Base):
     description_vi: Mapped[str | None] = mapped_column(Text)
     wikipedia_url_en: Mapped[str | None] = mapped_column(String(500))
     wikipedia_url_vi: Mapped[str | None] = mapped_column(String(500))
+    # Toàn văn bài Wikipedia tách theo mục: [{"title", "level", "text"}, ...] (CC BY-SA 4.0)
+    article_vi: Mapped[list | None] = mapped_column(JSONB)
+    article_en: Mapped[list | None] = mapped_column(JSONB)
+    article_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Phiên bản cách lấy nội dung (xem CONTENT_VERSION trong app/etl/enrich.py)
+    content_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     is_cv_supported: Mapped[bool] = mapped_column(Boolean, default=False)
     # stub (chỉ có tên) | published (đã có mô tả) | draft
@@ -78,6 +85,8 @@ class Species(UUIDPrimaryKey, Timestamps, Base):
         # Thứ tự mặc định của danh sách: loài đã có nội dung trước, rồi theo tên.
         # Có index này, lấy 24 dòng đầu trong 2,3 triệu loài không phải sắp xếp lại cả bảng.
         Index("ix_species_listing", text("(status <> 'published')"), "scientific_name"),
+        # Tìm chính xác theo tên khi từ khóa quá ngắn cho index trigram (vd. "Hổ")
+        Index("ix_species_scientific_name_lower", text("lower(scientific_name)")),
         # Index trigram: tìm "tigr" vẫn ra "Panthera tigris" (cần extension pg_trgm)
         Index(
             "ix_species_scientific_name_trgm",
@@ -102,6 +111,7 @@ class SpeciesName(UUIDPrimaryKey, Base):
 
     __table_args__ = (
         UniqueConstraint("species_id", "name", "language", name="uq_species_names_name"),
+        Index("ix_species_names_name_lower", text("lower(name)")),
         Index(
             "ix_species_names_name_trgm",
             "name",

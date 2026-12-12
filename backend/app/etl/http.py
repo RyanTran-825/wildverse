@@ -6,6 +6,7 @@ Muốn lấy dữ liệu mới: xóa thư mục cache (data/raw/etl_cache).
 
 import hashlib
 import json
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -33,8 +34,16 @@ class CachedClient:
         self.client = client or httpx.Client(
             headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True
         )
-        self._last_call = 0.0
+        # Giãn cách theo TỪNG máy chủ: gọi GBIF và Wikipedia song song không phải chờ nhau,
+        # nhưng hai lần gọi liền nhau tới cùng một máy chủ vẫn cách nhau min_interval.
+        self._last_call: dict[str, float] = {}
+        self._host_locks: dict[str, threading.Lock] = {}
+        self._locks_guard = threading.Lock()
         self.network_calls = 0
+
+    def _host_lock(self, host: str) -> threading.Lock:
+        with self._locks_guard:
+            return self._host_locks.setdefault(host, threading.Lock())
 
     def _cache_path(self, url: str, params: dict) -> Path:
         key = url + "?" + json.dumps(params, sort_keys=True)
@@ -51,12 +60,14 @@ class CachedClient:
             if not is_api_error(cached):  # cache cũ có thể lỡ lưu lỗi: bỏ qua, gọi lại
                 return cached
 
+        host = httpx.URL(url).host
         for attempt in range(5):
-            wait = self.min_interval - (time.monotonic() - self._last_call)
-            if wait > 0:
-                time.sleep(wait)
-            self._last_call = time.monotonic()
-            self.network_calls += 1
+            with self._host_lock(host):
+                wait = self.min_interval - (time.monotonic() - self._last_call.get(host, 0.0))
+                if wait > 0:
+                    time.sleep(wait)
+                self._last_call[host] = time.monotonic()
+                self.network_calls += 1
             try:
                 response = self.client.get(url, params=params)
             except httpx.TransportError:

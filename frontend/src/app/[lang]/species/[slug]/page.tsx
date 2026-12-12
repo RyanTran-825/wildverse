@@ -7,6 +7,8 @@ import { Suspense } from "react";
 import { AnnotatedPlate, PlateCredit } from "@/components/annotated-plate";
 import { ConservationBadge } from "@/components/conservation-badge";
 import { EnrichmentWatcher } from "@/components/enrichment-watcher";
+import { PhotoGallery } from "@/components/photo-gallery";
+import { articleLength, WikiArticle } from "@/components/wiki-article";
 import { SpeciesMapLoader } from "@/components/species-map-loader";
 import { PLATES } from "@/data/plates";
 import { type Dictionary, getDictionary } from "@/i18n/dictionaries";
@@ -53,12 +55,22 @@ async function SpeciesContent({ params }: { params: Params }) {
   const gallery = plate ? s.images : rest;
   const otherNames = s.names.filter((n) => !n.is_preferred && n.language === locale);
 
-  // Chỉ một ngôn ngữ: lấy mô tả của ngôn ngữ đang chọn, thiếu thì dùng bản còn lại + ghi chú
-  const own = locale === "vi" ? s.description_vi : s.description_en;
-  const other = locale === "vi" ? s.description_en : s.description_vi;
-  const description = own ?? other;
-  const descLang: Locale = own ? locale : locale === "vi" ? "en" : "vi";
-  const wikiUrl = descLang === "vi" ? s.wikipedia_url_vi : s.wikipedia_url_en;
+  // Chỉ một ngôn ngữ: bài của ngôn ngữ đang chọn, thiếu thì dùng bản còn lại + ghi chú.
+  // Ưu tiên toàn văn bài Wikipedia (nhiều mục); chưa có thì dùng đoạn tóm tắt.
+  const otherLang: Locale = locale === "vi" ? "en" : "vi";
+  const ownArticle = s[`article_${locale}`];
+  const otherArticle = s[`article_${otherLang}`];
+  const own = ownArticle ?? s[`description_${locale}`];
+  const other = otherArticle ?? s[`description_${otherLang}`];
+  const descLang: Locale = own ? locale : otherLang;
+  const article = descLang === locale ? ownArticle : otherArticle;
+  const description = s[`description_${descLang}`];
+  const wikiUrl = s[`wikipedia_url_${descLang}`];
+  // Bài tiếng Việt chỉ vài dòng mà bản tiếng Anh dài hơn nhiều: cho đọc thêm (tự mở)
+  const extra =
+    own && otherArticle && articleLength(otherArticle) > 3 * Math.max(articleLength(ownArticle), (description ?? "").length, 1)
+      ? otherArticle
+      : null;
 
   return (
     <article>
@@ -94,7 +106,9 @@ async function SpeciesContent({ params }: { params: Params }) {
       </header>
 
       <div className="mx-auto max-w-6xl space-y-14 px-6 py-12">
-        {s.status === "stub" && <EnrichmentWatcher message={t.species.enriching} />}
+        {s.article_pending && (
+          <EnrichmentWatcher message={s.status === "stub" ? t.species.enriching : t.species.articleLoading} />
+        )}
         {plate && <p className="hidden text-sm text-forest-600 md:block">{t.species.plateHint}</p>}
 
         {/* ---------- Mô tả + phân loại ---------- */}
@@ -102,7 +116,9 @@ async function SpeciesContent({ params }: { params: Params }) {
           <div className="md:col-span-2">
             <h2 className="mb-3 font-display text-3xl font-semibold text-forest-900">{t.species.overview}</h2>
             {!own && other && <p className="mb-3 rounded-lg bg-ember-300/20 px-3 py-2 text-sm text-forest-800">{t.species.onlyOtherLanguage}</p>}
-            {description ? (
+            {article ? (
+              <WikiArticle sections={article} lang={descLang} contentsLabel={t.species.contents} />
+            ) : description ? (
               <p lang={descLang} className="whitespace-pre-line text-lg leading-relaxed text-forest-800">
                 {description}
               </p>
@@ -112,9 +128,27 @@ async function SpeciesContent({ params }: { params: Params }) {
               </p>
             )}
             {wikiUrl && (
-              <a href={wikiUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm font-medium text-ember-600 hover:underline">
+              <a href={wikiUrl} target="_blank" rel="noreferrer" className="mt-4 inline-block text-sm font-medium text-ember-600 hover:underline">
                 {t.species.readMore} ↗
               </a>
+            )}
+            {extra && (
+              <details className="mt-8 rounded-xl border border-forest-900/10 bg-white/60 p-5">
+                <summary className="cursor-pointer font-medium text-forest-800">{t.species.moreInOther}</summary>
+                <div className="mt-4">
+                  <WikiArticle sections={extra} lang={otherLang} contentsLabel={t.species.contents} />
+                </div>
+                {s[`wikipedia_url_${otherLang}`] && (
+                  <a
+                    href={s[`wikipedia_url_${otherLang}`] ?? undefined}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-4 inline-block text-sm font-medium text-ember-600 hover:underline"
+                  >
+                    {t.species.readMore} ↗
+                  </a>
+                )}
+              </details>
             )}
             {otherNames.length > 0 && (
               <p className="mt-6 text-sm text-forest-600">
@@ -141,12 +175,31 @@ async function SpeciesContent({ params }: { params: Params }) {
         {/* ---------- Ảnh ---------- */}
         {gallery.length > 0 && (
           <section>
-            <h2 className="mb-4 font-display text-3xl font-semibold text-forest-900">{t.species.gallery}</h2>
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-              {gallery.map((img) => (
-                <Photo key={img.source_url} image={img} alt={name} />
-              ))}
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <h2 className="font-display text-3xl font-semibold text-forest-900">
+                {t.species.gallery} <span className="text-lg font-normal text-forest-500">· {gallery.length}</span>
+              </h2>
+              {s.inat_taxon_id && (
+                <a
+                  href={`https://www.inaturalist.org/taxa/${s.inat_taxon_id}/browse_photos`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sm font-medium text-ember-600 hover:underline"
+                >
+                  {t.species.morePhotos} ↗
+                </a>
+              )}
             </div>
+            <PhotoGallery
+              images={gallery}
+              alt={name}
+              labels={{
+                close: t.species.photoClose,
+                prev: t.species.photoPrev,
+                next: t.species.photoNext,
+                counter: t.species.photoCounter,
+              }}
+            />
           </section>
         )}
 
@@ -198,19 +251,6 @@ function Credit({ image, dark = false }: { image: SpeciesImage; dark?: boolean }
     >
       © {image.photographer ?? "iNaturalist"} · {LICENSES[image.license] ?? image.license} · iNaturalist
     </a>
-  );
-}
-
-function Photo({ image, alt }: { image: SpeciesImage; alt: string }) {
-  return (
-    <figure>
-      <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-forest-100">
-        <Image src={image.large_url ?? image.image_url} alt={alt} fill sizes="(max-width: 768px) 50vw, 33vw" className="object-cover transition duration-500 hover:scale-105" />
-      </div>
-      <figcaption className="mt-1">
-        <Credit image={image} />
-      </figcaption>
-    </figure>
   );
 }
 

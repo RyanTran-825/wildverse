@@ -67,9 +67,19 @@ def to_summary(species: Species) -> SpeciesSummary:
     )
 
 
+def get_enrichment_runner() -> Callable[[uuid.UUID], None]:
+    """Hàm đưa một loài vào hàng làm giàu (trả về ngay). Dependency: test thay bằng bản giả."""
+    return lambda species_id: enrich.submit(species_id, SessionLocal)
+
+
+PREFETCH = 8  # số loài "chỉ có tên" đầu kết quả được lấy sẵn nội dung
+
+
 @router.get("", response_model=SpeciesList)
 def list_species(
     db: DbSession,
+    background: BackgroundTasks,
+    runner: Annotated[Callable[[uuid.UUID], None], Depends(get_enrichment_runner)],
     q: Annotated[
         str | None, Query(max_length=100, description="Tên khoa học hoặc tên thường")
     ] = None,
@@ -87,12 +97,20 @@ def list_species(
     order_by = [NOT_PUBLISHED_FIRST, Species.scientific_name]
     query = (q or "").strip()
     if query:
-        pattern = f"%{query}%"
-        # Tìm trong tên khoa học và tên thường; index trigram giúp ILIKE '%...%' chạy nhanh
-        matching_ids = union(
-            select(Species.id).where(Species.scientific_name.ilike(pattern)),
-            select(SpeciesName.species_id).where(SpeciesName.name.ilike(pattern)),
-        )
+        if len(query) < 3:
+            # Index trigram cần ít nhất 3 ký tự; từ khóa ngắn ("Hổ") thì tìm tên khớp chính xác
+            lowered = query.lower()
+            matching_ids = union(
+                select(Species.id).where(func.lower(Species.scientific_name) == lowered),
+                select(SpeciesName.species_id).where(func.lower(SpeciesName.name) == lowered),
+            )
+        else:
+            pattern = f"%{query}%"
+            # Tìm trong tên khoa học và tên thường; index trigram giúp ILIKE '%...%' chạy nhanh
+            matching_ids = union(
+                select(Species.id).where(Species.scientific_name.ilike(pattern)),
+                select(SpeciesName.species_id).where(SpeciesName.name.ilike(pattern)),
+            )
         stmt = stmt.where(Species.id.in_(matching_ids))
         # Tên khớp chính xác lên đầu ("Panthera tigris" trước "Panthera tigris altaica")
         order_by.insert(0, (func.lower(Species.scientific_name) == query.lower()).desc())
@@ -115,6 +133,13 @@ def list_species(
         .limit(limit)
         .offset(offset)
     ).all()
+    # Lấy sẵn nội dung cho vài loài đầu kết quả khi người xem đang tìm/lọc: lúc họ bấm vào,
+    # trang thường đã có ảnh và mô tả. Hàng đợi có giới hạn nên không làm quá tải nguồn.
+    if query or group or kingdom:
+        for species in [s for s in rows if s.status == "stub"][:PREFETCH]:
+            if enrich.schedule(species.id):
+                background.add_task(runner, species.id)
+
     return SpeciesList(
         items=[to_summary(s) for s in rows],
         total=min(counted, COUNT_CAP),
@@ -147,11 +172,6 @@ def species_stats(db: DbSession) -> SpeciesStats:
     return stats
 
 
-def get_enrichment_runner() -> Callable[[uuid.UUID], None]:
-    """Hàm chạy nền để làm giàu một loài. Tách thành dependency để test thay bằng bản giả."""
-    return lambda species_id: enrich.run_enrichment(species_id, SessionLocal)
-
-
 @router.get("/{slug}", response_model=SpeciesDetail)
 def get_species(
     slug: str,
@@ -172,8 +192,8 @@ def get_species(
     if species is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy loài")
 
-    # Lần đầu có người mở trang loài chỉ có tên: lấy mô tả, ảnh... sau khi đã trả response
-    if species.status == "stub" and enrich.schedule(species.id):
+    # Loài chỉ có tên (hoặc chưa có toàn văn Wikipedia): lấy nội dung sau khi đã trả response
+    if enrich.needs_work(species) and enrich.schedule(species.id):
         background.add_task(runner, species.id)
 
     summary = to_summary(species)
@@ -186,6 +206,9 @@ def get_species(
         description_en=species.description_en,
         wikipedia_url_vi=species.wikipedia_url_vi,
         wikipedia_url_en=species.wikipedia_url_en,
+        article_vi=species.article_vi,
+        article_en=species.article_en,
+        article_pending=enrich.needs_work(species),
         inat_taxon_id=species.inat_taxon_id,
         wikidata_id=species.wikidata_id,
         names=[NameOut.model_validate(n) for n in species.names],

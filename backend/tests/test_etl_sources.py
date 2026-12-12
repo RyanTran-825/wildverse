@@ -127,3 +127,19 @@ def test_error_already_in_cache_is_ignored(tmp_path):
     path.write_text('{"error": {"code": "cirrussearch-too-busy-error"}}', encoding="utf-8")
 
     assert client.get_json("https://www.wikidata.org/w/api.php") == {"ok": True}
+
+
+def test_trim_paragraphs_cuts_at_paragraph_or_sentence():
+    from app.etl.sources import _trim_paragraphs
+
+    assert _trim_paragraphs("Một.\nHai.", 100) == "Một.\nHai."
+    assert _trim_paragraphs("Đoạn một dài.\nĐoạn hai dài.", 15) == "Đoạn một dài. …"
+    assert _trim_paragraphs("Câu một. Câu hai rất dài.", 12) == "Câu một. …"
+
+
+def test_photographer_from_attribution():
+    from app.etl.sources import photographer_from
+
+    assert photographer_from("(c) Stan Rullman, some rights reserved (CC BY)") == "Stan Rullman"
+    assert photographer_from("(c) A, B, some rights reserved (CC BY-NC)") == "A, B"
+    assert photographer_from("no rights reserved") is None

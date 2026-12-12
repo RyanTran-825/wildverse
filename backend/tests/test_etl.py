@@ -112,10 +112,15 @@ def test_images_keep_only_open_licenses(db_session, tmp_path):
     run(db_session, make_client(tmp_path), csv_path)
 
     tiger = db_session.scalar(select(Species).where(Species.gbif_taxon_key == TIGER_KEY))
+    # Ảnh đại diện trước, rồi ảnh từ các quan sát: mỗi quan sát một ảnh, bỏ ảnh không có
+    # giấy phép mở và ảnh trùng
     assert [(i.external_id, i.license) for i in tiger.images] == [
         ("101", "cc-by-nc"),
         ("104", "cc-by-sa"),
+        ("201", "cc-by"),
+        ("204", "cc0"),
     ]
+    assert [i.position for i in tiger.images] == [0, 1, 2, 3]
     first = tiger.images[0]
     assert first.is_primary
     assert first.image_url.endswith("/101/medium.jpg")
@@ -129,4 +134,4 @@ def test_images_are_not_duplicated_on_rerun(db_session, tmp_path):
     run(db_session, client, csv_path)
     run(db_session, client, csv_path)
 
-    assert db_session.scalar(select(func.count()).select_from(SpeciesImage)) == 2
+    assert db_session.scalar(select(func.count()).select_from(SpeciesImage)) == 4
