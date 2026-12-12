@@ -9,6 +9,7 @@ from app.etl.sources import (
     commons_license,
     gbif_vernacular_names,
     looks_scientific,
+    phylopic_license,
     vi_name_from_extract,
 )
 
@@ -159,3 +160,17 @@ def test_photographer_from_attribution():
 )
 def test_commons_license(short_name, code):
     assert commons_license(short_name) == code
+
+
+@pytest.mark.parametrize(
+    ("url", "code"),
+    [
+        ("https://creativecommons.org/licenses/by/3.0/", "cc-by"),
+        ("https://creativecommons.org/licenses/by-nc-sa/3.0/", "cc-by-nc-sa"),
+        ("https://creativecommons.org/publicdomain/zero/1.0/", "cc0"),
+        ("https://creativecommons.org/publicdomain/mark/1.0/", "pd"),
+        ("https://creativecommons.org/licenses/by-nd/4.0/", None),
+    ],
+)
+def test_phylopic_license(url, code):
+    assert phylopic_license(url) == code

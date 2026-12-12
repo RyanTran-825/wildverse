@@ -27,6 +27,7 @@ class GbifTaxon:
     is_synonym: bool
     ranks: dict[str, str] = field(default_factory=dict)  # kingdom -> Animalia, ...
     iucn_code: str | None = None
+    lineage: list[int] = field(default_factory=list)  # mã GBIF từ loài lên giới (cụ thể trước)
 
 
 def gbif_match(
@@ -53,8 +54,18 @@ def gbif_match(
         ),
         None,
     )
+    # Chuỗi mã từ cụ thể lên tổng quát, bỏ bậc giới và ngành: hình đại diện cho cả "động vật"
+    # hay "thân mềm" thì quá chung, dễ khiến người xem hiểu lầm về hình dạng loài.
+    too_broad = {"KINGDOM", "PHYLUM"}
+    lineage = [int(usage["key"])] if str(usage.get("rank", "")).upper() not in too_broad else []
+    lineage += [
+        int(item["key"])
+        for item in reversed(data.get("classification", []))
+        if item.get("key") and str(item.get("rank", "")).upper() not in too_broad
+    ]
     return GbifTaxon(
         key=int(usage["key"]),
+        lineage=list(dict.fromkeys(lineage)),
         scientific_name=usage.get("canonicalName") or usage["name"],
         match_type=data.get("diagnostics", {}).get("matchType", "NONE"),
         is_synonym=bool(data.get("synonym")),
@@ -570,3 +581,83 @@ LICENSE_LABELS = {
     "cc-by-nc": "CC BY-NC",
     "cc-by-nc-sa": "CC BY-NC-SA",
 }
+
+
+# ---------------------------------------------------------------- PhyloPic (hình bóng minh họa)
+#
+# Nguồn cuối cùng khi không có ảnh chụp nào: hình vẽ bóng (silhouette) của sinh vật, giấy phép mở.
+# PhyloPic tìm hình của chính loài, nếu không có thì của chi / họ / bộ gần nhất, nên gần như loài
+# nào cũng có. Đây KHÔNG phải ảnh của chính loài: giao diện ghi rõ là hình minh họa.
+
+PHYLOPIC_API = "https://api.phylopic.org"
+PHYLOPIC = "PhyloPic"
+
+
+def phylopic_license(url: str) -> str | None:
+    """https://creativecommons.org/licenses/by/3.0/ -> "cc-by"; publicdomain/... -> cc0 / pd."""
+    if "publicdomain/zero" in url:
+        return "cc0"
+    if "publicdomain/mark" in url:
+        return "pd"
+    match = re.search(r"/licenses/(by(?:-nc)?(?:-sa)?(?:-nd)?)/", url)
+    code = f"cc-{match.group(1)}" if match else None
+    return code if code in DISPLAY_LICENSES else None
+
+
+def _raster(files: list[dict], target: int) -> str | None:
+    """Ảnh PNG có cạnh dài gần `target` nhất (không nhỏ hơn nếu có thể)."""
+    sized = []
+    for f in files:
+        try:
+            w, h = (int(x) for x in str(f.get("sizes", "")).split("x"))
+        except ValueError:
+            continue
+        sized.append((max(w, h), f.get("href")))
+    sized.sort()
+    bigger = [href for edge, href in sized if edge >= target]
+    return (bigger[0] if bigger else sized[-1][1]) if sized else None
+
+
+def phylopic_silhouette(client: CachedClient, lineage: list[int], owner: str) -> InatPhoto | None:
+    """Hình bóng cho loài, theo mã GBIF của loài và các bậc trên nó (cụ thể trước).
+
+    owner: mã riêng của loài nhận hình (cùng một hình dùng cho nhiều loài trong một chi/họ,
+    nên mã ngoài của ảnh phải kèm mã loài để không trùng).
+    """
+    if not lineage:
+        return None
+    data = client.get_json(
+        f"{PHYLOPIC_API}/resolve/gbif.org/species",
+        {"embed_primaryImage": "true", "objectIDs": ",".join(map(str, lineage[:30]))},
+    )
+    node_name = " ".join(
+        part.get("text", "")
+        for part in ((data or {}).get("names") or [[]])[0]
+        if part.get("class") == "scientific"
+    )
+    image = (data or {}).get("_embedded", {}).get("primaryImage")
+    if not image:
+        return None
+    links = image.get("_links", {})
+    license_ = phylopic_license(links.get("license", {}).get("href", ""))
+    rasters = links.get("rasterFiles") or []
+    medium, large = _raster(rasters, 500), _raster(rasters, 1000)
+    if not license_ or not medium:
+        return None
+    uuid_ = image.get("uuid") or links.get("self", {}).get("href", "").split("/")[-1].split("?")[0]
+    drawn = links.get("self", {}).get("title") or node_name
+    artist = image.get("attribution")
+    group = f" (đại diện {node_name})" if node_name and node_name != drawn else ""
+    return InatPhoto(
+        id=f"{uuid_}/{owner}"[:80],
+        thumbnail_url=_raster(rasters, 250) or medium,
+        image_url=medium,
+        large_url=large,
+        attribution=f"Hình bóng {drawn}{group} · {artist or 'PhyloPic'} · PhyloPic"[:300],
+        photographer=artist[:200] if artist else None,
+        license=license_,
+        width=None,
+        height=None,
+        source=PHYLOPIC,
+        page_url=f"https://www.phylopic.org/images/{uuid_}",
+    )

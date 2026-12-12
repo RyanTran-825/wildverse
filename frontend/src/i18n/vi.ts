@@ -76,6 +76,7 @@ export const vi = {
     stub: "Mới có tên",
     empty: "Không tìm thấy loài nào phù hợp.",
     noImage: "Chưa có ảnh",
+    illustration: "Hình minh họa",
     loadError: "Không tải được danh sách loài",
   },
   species: {

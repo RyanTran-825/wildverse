@@ -53,6 +53,7 @@ LICENSES = {
         "Theo từng ảnh (CC / phạm vi công cộng)",
         "Wikimedia Commons contributors",
     ),
+    "PhyloPic": ("Theo từng hình (CC / phạm vi công cộng)", "PhyloPic contributors"),
 }
 
 

@@ -264,6 +264,49 @@ def test_old_content_without_images_is_refreshed(db_session, world):
     assert not enrich.needs_work(gallus)
 
 
+def test_cover_falls_back_to_phylopic_silhouette(db_session, world, tmp_path):
+    client = CachedClient(tmp_path / "cache", min_interval=0, client=fake_http_client())
+    snail = stub(
+        slug="aaadonta-angaurana",
+        scientific_name="Aaadonta angaurana",
+        col_id="SNAIL",
+        animal_group="OtherAnimals",
+        kingdom="Animalia",
+    )
+    db_session.add(snail)
+    db_session.commit()
+    # Không có ảnh chụp ở đâu: hình bóng của bộ Ốc cạn, ghi rõ là hình minh họa
+    assert enrich.add_cover(db_session, client, snail) is True
+    img = snail.images[0]
+    assert (img.source, img.license, img.photographer) == ("PhyloPic", "cc-by", "Gareth Monger")
+    assert img.attribution.startswith("Hình bóng Helix aspersa (đại diện Stylommatophora)")
+    # Bản PNG nhỏ nhất có cạnh dài không dưới cỡ cần (500px, 1000px)
+    assert img.image_url.endswith("/393x512.png")
+    assert img.large_url.endswith("/785x1024.png")
+    assert img.external_id.endswith(f"/{snail.id}")  # cùng một hình dùng được cho nhiều loài
+
+
+def test_silhouette_never_comes_from_too_broad_a_group(db_session, world, tmp_path):
+    client = CachedClient(tmp_path / "cache", min_interval=0, client=fake_http_client())
+    # GBIF chỉ khớp tới "Animalia": không lấy hình đại diện cho cả giới Động vật
+    lost = stub(slug="novogenus-novus", scientific_name="Novogenus novus", col_id="NEW1")
+    db_session.add(lost)
+    db_session.commit()
+    assert enrich.add_cover(db_session, client, lost) is False
+    # ...nhưng tên bộ trong Catalogue of Life thì GBIF biết: lấy hình theo bộ
+    found = stub(
+        slug="novogenus-alter",
+        scientific_name="Novogenus novus",
+        col_id="NEW2",
+        genus="Novogenus",
+        order_name="Stylommatophora",
+    )
+    db_session.add(found)
+    db_session.commit()
+    assert enrich.add_cover(db_session, client, found) is True
+    assert found.images[0].source == "PhyloPic"
+
+
 def test_enrichment_adds_commons_when_few_photos(db_session, world, tmp_path):
     client = CachedClient(tmp_path / "cache", min_interval=0, client=fake_http_client())
     rose = world["rose"]

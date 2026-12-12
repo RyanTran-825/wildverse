@@ -43,3 +43,9 @@ export function displayName(
   const name = locale === "vi" ? s.common_name_vi : s.common_name_en;
   return name ?? s.scientific_name;
 }
+
+// Hình bóng minh họa (PhyloPic): hình vẽ của loài hoặc chi/họ gần nhất, không phải ảnh chụp loài.
+// Hình màu đen trên nền trong suốt: giao diện vẽ sáng màu trên nền xanh và ghi rõ là hình minh họa.
+export function isIllustration(image: { source?: string } | null | undefined) {
+  return image?.source === "PhyloPic";
+}

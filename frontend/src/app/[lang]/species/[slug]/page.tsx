@@ -14,7 +14,7 @@ import { PLATES } from "@/data/plates";
 import { type Dictionary, getDictionary } from "@/i18n/dictionaries";
 import { getSpecies, type SpeciesDetail, type SpeciesImage } from "@/lib/api";
 import { getOccurrenceCounts } from "@/lib/gbif";
-import { LICENSES, displayName } from "@/lib/labels";
+import { LICENSES, displayName, isIllustration } from "@/lib/labels";
 
 type Params = PageProps<"/[lang]/species/[slug]">["params"];
 type Locale = "vi" | "en";
@@ -51,8 +51,10 @@ async function SpeciesContent({ params }: { params: Params }) {
   const s = result.data;
   const name = displayName(s, locale);
   const plate = PLATES[s.slug];
-  const [hero, ...rest] = s.images;
-  const gallery = plate ? s.images : rest;
+  // Hình bóng minh họa không làm ảnh bìa lớn: chỉ nằm cuối bộ sưu tập, ghi rõ là hình minh họa
+  const photos = s.images.filter((img) => !isIllustration(img));
+  const [hero, ...rest] = photos;
+  const gallery = [...(plate ? photos : rest), ...s.images.filter(isIllustration)];
   const otherNames = s.names.filter((n) => !n.is_preferred && n.language === locale);
 
   // Chỉ một ngôn ngữ: bài của ngôn ngữ đang chọn, thiếu thì dùng bản còn lại + ghi chú.
@@ -198,6 +200,7 @@ async function SpeciesContent({ params }: { params: Params }) {
                 prev: t.species.photoPrev,
                 next: t.species.photoNext,
                 counter: t.species.photoCounter,
+                illustration: t.explore.illustration,
               }}
             />
           </section>

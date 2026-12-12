@@ -4,7 +4,7 @@ import { ConservationBadge } from "@/components/conservation-badge";
 import { RemoteImage } from "@/components/remote-image";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { SpeciesSummary } from "@/lib/api";
-import { displayName } from "@/lib/labels";
+import { displayName, isIllustration } from "@/lib/labels";
 
 type Props = { species: SpeciesSummary; locale: "vi" | "en"; t: Dictionary; featured?: boolean; className?: string; eager?: boolean };
 
@@ -17,7 +17,22 @@ export function SpeciesCard({ species, locale, t, featured = false, className = 
       className={`group flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-forest-900/5 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-forest-900/10 ${className}`}
     >
       <div className={`relative overflow-hidden bg-forest-100 ${featured ? "aspect-[4/3] lg:aspect-auto lg:min-h-[320px] lg:flex-1" : "aspect-[4/3]"}`}>
-        {image ? (
+        {image && isIllustration(image) ? (
+          // Hình bóng minh họa: vẽ sáng màu trên nền xanh như bìa sách, không cắt xén
+          <div className="relative flex h-full flex-col bg-gradient-to-br from-forest-800 to-forest-950">
+            <div className="relative flex-1">
+              <RemoteImage
+                src={image.image_url}
+                alt={name}
+                fill
+                loading={eager ? "eager" : "lazy"}
+                sizes="(max-width: 640px) 60vw, 20vw"
+                className="object-contain p-6 pb-2 opacity-80 invert transition duration-500 group-hover:scale-105"
+              />
+            </div>
+            <p className="px-4 pb-3 text-[11px] uppercase tracking-wider text-forest-300">{t.explore.illustration}</p>
+          </div>
+        ) : image ? (
           <RemoteImage
             src={image.image_url}
             alt={name}

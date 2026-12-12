@@ -136,10 +136,67 @@ COMMONS_INFO = {
 }
 
 
+# Ốc cạn hiếm: không có ảnh chụp ở đâu cả -> hình bóng PhyloPic của bộ Ốc cạn
+SNAIL = "Aaadonta angaurana"
+SNAIL_MATCH = {
+    "usage": {"key": 5783633, "name": SNAIL, "canonicalName": SNAIL, "rank": "SPECIES"},
+    "classification": [
+        {"key": 1, "name": "Animalia", "rank": "KINGDOM"},
+        {"key": 52, "name": "Mollusca", "rank": "PHYLUM"},
+        {"key": 1012, "name": "Stylommatophora", "rank": "ORDER"},
+        {"key": 7000, "name": "Aaadonta", "rank": "GENUS"},
+        {"key": 5783633, "name": SNAIL, "rank": "SPECIES"},
+    ],
+    "diagnostics": {"matchType": "EXACT"},
+}
+NEW_GENUS_SPECIES = "Novogenus novus"
+ANIMALIA_ONLY = {
+    "usage": {"key": 1, "name": "Animalia", "canonicalName": "Animalia", "rank": "KINGDOM"},
+    "classification": [{"key": 1, "name": "Animalia", "rank": "KINGDOM"}],
+    "diagnostics": {"matchType": "HIGHERRANK"},
+}
+SILHOUETTE_UUID = "cdc067a4-c2cc-4962-b330-2c9d02d245cb"
+_RASTER = f"https://images.phylopic.org/images/{SILHOUETTE_UUID}/raster"
+# Cấu trúc sao theo phản hồi thật của /resolve/gbif.org/species (12/2026)
+PHYLOPIC_RESOLVE = {
+    "names": [
+        [
+            {"class": "scientific", "text": "Stylommatophora"},
+            {"class": "citation", "text": "A. Schmidt 1855"},
+        ]
+    ],
+    "_embedded": {
+        "primaryImage": {
+            "uuid": SILHOUETTE_UUID,
+            "attribution": "Gareth Monger",
+            "_links": {
+                "self": {"href": f"/images/{SILHOUETTE_UUID}?build=564", "title": "Helix aspersa"},
+                "license": {"href": "https://creativecommons.org/licenses/by/3.0/"},
+                "rasterFiles": [
+                    {"href": f"{_RASTER}/1178x1536.png", "sizes": "1178x1536"},
+                    {"href": f"{_RASTER}/785x1024.png", "sizes": "785x1024"},
+                    {"href": f"{_RASTER}/393x512.png", "sizes": "393x512"},
+                ],
+            },
+        }
+    },
+}
+
+
 def handler(request: httpx.Request) -> httpx.Response:
     url = str(request.url)
     params = request.url.params
+    if "api.phylopic.org/resolve/gbif.org/species" in url:
+        # Hình của bộ Ốc cạn (mã 1012) nằm trong chuỗi mã gửi lên
+        if "1012" in params.get("objectIDs", "").split(","):
+            return httpx.Response(200, json=PHYLOPIC_RESOLVE)
+        return httpx.Response(404, json={})
     if "api.gbif.org/v2/species/match" in url:
+        if params.get("scientificName") in (SNAIL, "Stylommatophora"):
+            return httpx.Response(200, json=SNAIL_MATCH)
+        if params.get("scientificName") == NEW_GENUS_SPECIES:
+            # Chi mới mô tả, GBIF chưa biết: chỉ khớp tới giới Động vật
+            return httpx.Response(200, json=ANIMALIA_ONLY)
         if params.get("scientificName") == "Panthera tigris":
             return httpx.Response(200, json=GBIF_MATCH)
         return httpx.Response(200, json={"diagnostics": {"matchType": "NONE"}})

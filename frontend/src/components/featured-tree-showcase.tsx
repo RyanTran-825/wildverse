@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { ConservationBadge } from "@/components/conservation-badge";
 import type { SpeciesSummary } from "@/lib/api";
 import { TREE_ORDER } from "@/lib/featured";
-import { displayName } from "@/lib/labels";
+import { displayName, isIllustration } from "@/lib/labels";
 
 const MAX_TREE_ITEMS = 6;
 
@@ -35,10 +35,12 @@ export function FeaturedTreeShowcase({ items, locale, groups, iucn, noImageLabel
       used.add(slug);
     }
   }
-  // Thiếu loài nào trong TREE_ORDER thì lấp bằng loài khác, nhưng chỉ loài đã có ảnh
+  // Thiếu loài nào trong TREE_ORDER thì lấp bằng loài khác, nhưng chỉ loài có ảnh chụp thật
   for (const item of items) {
     if (ordered.length >= MAX_TREE_ITEMS) break;
-    if (!used.has(item.slug) && item.primary_image) ordered.push(item);
+    if (!used.has(item.slug) && item.primary_image && !isIllustration(item.primary_image)) {
+      ordered.push(item);
+    }
   }
 
   // Hiệu ứng xuất hiện mượt khi cuộn tới từng loài (trái trượt từ trái, phải trượt từ phải)

@@ -53,6 +53,7 @@ from app.etl.sources import (
     inat_taxon_lookup,
     inat_taxon_match,
     looks_scientific,
+    phylopic_silhouette,
     title_from_url,
     vi_name_from_extract,
     wikidata_image,
@@ -133,11 +134,44 @@ def _add_commons(client: CachedClient, name: str, got: Fetched) -> None:
         got.photos.append(photo)
 
 
+def _gbif_kingdom(kingdom: str | None) -> str | None:
+    return kingdom if kingdom in GBIF_KINGDOMS else None
+
+
+def silhouette_fallback(
+    client: CachedClient, species: Species, taxon: GbifTaxon | None = None
+) -> InatPhoto | None:
+    """Không có ảnh chụp nào: hình bóng minh họa từ PhyloPic (của loài, hoặc chi/họ gần nhất).
+
+    GBIF chưa biết mọi loài (nhất là loài mới mô tả): khi tên loài chỉ khớp tới bậc quá chung,
+    thử lần lượt tên chi, họ, bộ, lớp lấy từ Catalogue of Life.
+    """
+    kingdom = _gbif_kingdom(species.kingdom)
+    if taxon is None:
+        taxon = gbif_match(client, species.scientific_name, kingdom)
+    higher = (species.genus, species.family, species.order_name, species.class_name)
+    candidates = iter([name for name in higher if name])
+    while not (taxon and taxon.lineage):  # lineage rỗng: chỉ khớp tới giới/ngành, quá chung
+        name = next(candidates, None)
+        if name is None:
+            return None
+        taxon = gbif_match(client, name, kingdom)
+    return phylopic_silhouette(client, taxon.lineage, str(species.id))
+
+
+def _add_silhouette(client: CachedClient, species: Species, got: Fetched) -> None:
+    if got.photos:
+        return
+    photo = silhouette_fallback(client, species, got.taxon)
+    if photo:
+        got.photos.append(photo)
+
+
 def fetch_all(client: CachedClient, name: str, kingdom: str | None, inat_id: int | None) -> Fetched:
     out = Fetched()
 
     def gbif_and_wiki() -> None:
-        out.taxon = gbif_match(client, name, kingdom if kingdom in GBIF_KINGDOMS else None)
+        out.taxon = gbif_match(client, name, _gbif_kingdom(kingdom))
         key = out.gbif_key
         with ThreadPoolExecutor(2) as pool:
             vernacular = pool.submit(gbif_vernacular_names, client, key) if key else None
@@ -162,6 +196,7 @@ def enrich_species(db: Session, client: CachedClient, species: Species) -> LoadR
     report = LoadReport()
     name = species.scientific_name
     got = fetch_all(client, name, species.kingdom, species.inat_taxon_id)
+    _add_silhouette(client, species, got)
 
     def has_preferred_vi() -> bool:
         return any(n.language == "vi" and n.is_preferred for n in species.names)
@@ -260,6 +295,7 @@ def refresh_content(db: Session, client: CachedClient, species: Species) -> None
         for task in [pool.submit(articles), pool.submit(photos)]:
             task.result()
     _add_commons(client, name, got)
+    _add_silhouette(client, species, got)
 
     _apply_articles(species, got)
     species.inat_taxon_id = got.inat_id
@@ -329,7 +365,8 @@ def add_cover(db: Session, client: CachedClient, species: Species) -> bool:
     """Gắn một ảnh bìa cho loài chưa có ảnh. True nếu có ảnh mới.
 
     Thử lần lượt, dừng ở nguồn đầu tiên có ảnh giấy phép mở:
-    ảnh đại diện iNaturalist -> ảnh từ một quan sát iNaturalist -> ảnh chính trên Wikimedia Commons.
+    ảnh đại diện iNaturalist -> ảnh từ một quan sát iNaturalist -> ảnh chính trên Wikimedia Commons
+    -> hình bóng minh họa PhyloPic (của loài hoặc chi/họ gần nhất).
     (Ảnh đại diện trên iNaturalist hay là ảnh giữ bản quyền dù loài có hàng nghìn ảnh mở khác.)
     """
     if species.images:
@@ -344,6 +381,8 @@ def add_cover(db: Session, client: CachedClient, species: Species) -> bool:
         photo = found[0] if found else None
     if not photo:
         photo = commons_fallback(client, name)
+    if not photo:
+        photo = silhouette_fallback(client, species)
     if photo:
         save_images(db, species, [photo], LoadReport())
     db.commit()

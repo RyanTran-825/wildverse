@@ -78,6 +78,7 @@ export const en: typeof vi = {
     stub: "Name only",
     empty: "No matching species found.",
     noImage: "No photo yet",
+    illustration: "Illustration",
     loadError: "Could not load the species list",
   },
   species: {

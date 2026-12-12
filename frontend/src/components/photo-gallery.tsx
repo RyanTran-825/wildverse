@@ -6,9 +6,9 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { SpeciesImage } from "@/lib/api";
 import { RemoteImage } from "@/components/remote-image";
-import { LICENSES } from "@/lib/labels";
+import { LICENSES, isIllustration } from "@/lib/labels";
 
-type Labels = { close: string; prev: string; next: string; counter: string };
+type Labels = { close: string; prev: string; next: string; counter: string; illustration: string };
 
 export function PhotoGallery({ images, alt, labels }: { images: SpeciesImage[]; alt: string; labels: Labels }) {
   const [open, setOpen] = useState<number | null>(null);
@@ -42,14 +42,30 @@ export function PhotoGallery({ images, alt, labels }: { images: SpeciesImage[]; 
             onClick={() => setOpen(i)}
             className="group mb-3 block w-full break-inside-avoid overflow-hidden rounded-xl bg-forest-100 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-500"
           >
-            <RemoteImage
-              src={img.image_url}
-              alt={alt}
-              width={img.width ?? 800}
-              height={img.height ?? 600}
-              sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
-              className="h-auto w-full transition duration-500 group-hover:scale-[1.03]"
-            />
+            {isIllustration(img) ? (
+              // Hình bóng minh họa: vẽ sáng trên nền xanh, ghi rõ không phải ảnh chụp loài này
+              <span className="relative block aspect-square bg-gradient-to-br from-forest-800 to-forest-950">
+                <RemoteImage
+                  src={img.image_url}
+                  alt={alt}
+                  fill
+                  sizes="(max-width: 768px) 50vw, 25vw"
+                  className="object-contain p-8 opacity-80 invert transition duration-500 group-hover:scale-[1.03]"
+                />
+                <span className="absolute bottom-2 left-3 text-[11px] uppercase tracking-wider text-forest-300">
+                  {labels.illustration}
+                </span>
+              </span>
+            ) : (
+              <RemoteImage
+                src={img.image_url}
+                alt={alt}
+                width={img.width ?? 800}
+                height={img.height ?? 600}
+                sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                className="h-auto w-full transition duration-500 group-hover:scale-[1.03]"
+              />
+            )}
           </button>
         ))}
       </div>
@@ -75,7 +91,7 @@ export function PhotoGallery({ images, alt, labels }: { images: SpeciesImage[]; 
               alt={alt}
               fill
               sizes="100vw"
-              className="object-contain"
+              className={isIllustration(current) ? "object-contain p-[10%] opacity-85 invert" : "object-contain"}
             />
             {n > 1 && (
               <>

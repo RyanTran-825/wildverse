@@ -18,6 +18,8 @@ const INAT_SIZES: [number, string][] = [
 const COMMONS_THUMB = /^(https:\/\/(?:upload|thumb)\.wikimedia\.org\/.+\/thumb\/.+\/)\d+px-([^/?]+)(?:\?.*)?$/;
 const COMMONS_ORIGINAL = /^https:\/\/(?:upload|thumb)\.wikimedia\.org\//;
 const COMMONS_SIZES = [250, 330, 500, 960, 1280, 1920];
+// Hình bóng PhyloPic: file PNG nhỏ, dùng nguyên
+const PHYLOPIC = /^https:\/\/images\.phylopic\.org\//;
 
 function sourceLoader({ src, width }: ImageLoaderProps) {
   const inat = src.match(INAT_PHOTO);
@@ -35,6 +37,6 @@ function sourceLoader({ src, width }: ImageLoaderProps) {
 
 export function RemoteImage({ alt, ...props }: ImageProps) {
   const src = typeof props.src === "string" ? props.src : "";
-  const direct = INAT_PHOTO.test(src) || COMMONS_ORIGINAL.test(src);
+  const direct = INAT_PHOTO.test(src) || COMMONS_ORIGINAL.test(src) || PHYLOPIC.test(src);
   return direct ? <Image alt={alt} loader={sourceLoader} {...props} /> : <Image alt={alt} {...props} />;
 }
