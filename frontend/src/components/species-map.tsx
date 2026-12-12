@@ -10,6 +10,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import {
   type ExpressionSpecification,
+  type LngLatBoundsLike,
   Map as MapLibreMap,
   NavigationControl,
   Popup,
@@ -203,12 +204,83 @@ function buildStyle(theme: Theme, locale: "vi" | "en", taxonKey: number): StyleS
   };
 }
 
+// ---------- Tự focus vào vùng có quan sát ----------
+// Bản đồ mở ở góc nhìn toàn cầu (để tải ô lục giác của cả thế giới), đọc các ô đó rồi bay tới
+// vùng chứa phần lớn quan sát. Không dùng vùng bao của MỌI quan sát: vài bản ghi ngoại lai
+// (vd. hổ trong vườn thú ở Mỹ, Úc) sẽ kéo vùng bao ra gần như cả thế giới.
+const KEEP = 0.96; // giữ 96% số quan sát ở giữa, bỏ 2% mỗi đầu
+const MIN_SPAN = 4; // độ: loài chỉ ở một hòn đảo thì vẫn thấy chút cảnh quan xung quanh
+
+type Point = { lng: number; lat: number; w: number };
+
+function weightedRange(points: Point[], key: "lng" | "lat"): [number, number] {
+  const sorted = [...points].sort((a, b) => a[key] - b[key]);
+  const total = sorted.reduce((sum, p) => sum + p.w, 0);
+  const cut = (total * (1 - KEEP)) / 2;
+  let acc = 0;
+  let lo = sorted[0][key];
+  let hi = sorted[sorted.length - 1][key];
+  for (const p of sorted) {
+    acc += p.w;
+    if (acc >= cut) {
+      lo = p[key];
+      break;
+    }
+  }
+  acc = 0;
+  for (const p of [...sorted].reverse()) {
+    acc += p.w;
+    if (acc >= cut) {
+      hi = p[key];
+      break;
+    }
+  }
+  return [lo, hi];
+}
+
+function widen([lo, hi]: [number, number], min: number): [number, number] {
+  const pad = Math.max(0, (min - (hi - lo)) / 2);
+  return [lo - pad, hi + pad];
+}
+
+export function observationBounds(points: Point[]): LngLatBoundsLike | null {
+  if (points.length === 0) return null;
+  let [west, east] = weightedRange(points, "lng");
+  // Loài quanh Thái Bình Dương (vd. 170°E đến -170°W): đo kinh độ theo 0..360 cho vùng hẹp hơn
+  const shifted = points.map((p) => ({ ...p, lng: p.lng < 0 ? p.lng + 360 : p.lng }));
+  const [w2, e2] = weightedRange(shifted, "lng");
+  if (e2 - w2 < east - west) [west, east] = [w2, e2];
+  [west, east] = widen([west, east], MIN_SPAN);
+  const [south, north] = widen(weightedRange(points, "lat"), MIN_SPAN);
+  return [
+    [west, Math.max(south, -80)],
+    [east, Math.min(north, 84)],
+  ];
+}
+
+function hexCenters(m: MapLibreMap): Point[] {
+  const points: Point[] = [];
+  for (const f of m.querySourceFeatures("occurrences", { sourceLayer: "occurrence" })) {
+    if (f.geometry.type !== "Polygon") continue;
+    const ring = f.geometry.coordinates[0];
+    if (!ring?.length) continue;
+    const lng = ring.reduce((sum, c) => sum + c[0], 0) / ring.length;
+    const lat = ring.reduce((sum, c) => sum + c[1], 0) / ring.length;
+    points.push({ lng, lat, w: Number(f.properties?.total) || 1 });
+  }
+  return points;
+}
+
 export default function SpeciesMap({ gbifTaxonKey, locale, labels, height = "520px", zoom = 3.6 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const [theme, setTheme] = useState<Theme>("natural");
   // Style đang áp dụng (theo nền/ngôn ngữ/loài): chỉ nạp lại khi thật sự đổi
   const applied = useRef(`natural|${locale}|${gbifTaxonKey}`);
+  // Loài đang chờ focus (khi dữ liệu ô lục giác tải xong), và đây là lượt thứ mấy:
+  // lượt 1 tính ở góc nhìn toàn cầu (ô rất to, chỉ gần đúng), lượt 2 căn lại theo ô nhỏ hơn
+  const focusFor = useRef<number | null>(null);
+  const focusPass = useRef(1);
 
   // Tạo bản đồ một lần
   useEffect(() => {
@@ -216,9 +288,9 @@ export default function SpeciesMap({ gbifTaxonKey, locale, labels, height = "520
     const m = new MapLibreMap({
       container: container.current,
       style: buildStyle("natural", locale, gbifTaxonKey),
-      center: [106.5, 16],
-      zoom,
-      minZoom: 1.5,
+      center: [20, 20],
+      zoom: 0,
+      minZoom: 0,
       maxZoom: 10,
       attributionControl: { compact: true },
     });
@@ -245,6 +317,25 @@ export default function SpeciesMap({ gbifTaxonKey, locale, labels, height = "520
       popup.remove();
     });
 
+    // Mỗi khi dữ liệu tải xong: nếu đang chờ focus thì tính vùng có quan sát rồi bay tới đó
+    m.on("idle", () => {
+      const key = focusFor.current;
+      if (key === null || !m.getSource("occurrences")) return;
+      const bounds = observationBounds(hexCenters(m));
+      if (!bounds) {
+        focusFor.current = null;
+        if (focusPass.current === 1) m.easeTo({ center: [106.5, 16], zoom }); // chưa có quan sát: về Đông Nam Á
+        return;
+      }
+      const first = focusPass.current === 1;
+      // Lượt 1 xong thì chờ lượt 2 (căn lại khi ô ở mức zoom mới tải xong); lượt 2 là hết
+      focusPass.current = 2;
+      if (!first) focusFor.current = null;
+      m.fitBounds(bounds, { padding: 40, maxZoom: 6, duration: first ? 1400 : 600 });
+    });
+    focusFor.current = gbifTaxonKey;
+    focusPass.current = 1;
+
     map.current = m;
     return () => {
       m.remove();
@@ -262,6 +353,16 @@ export default function SpeciesMap({ gbifTaxonKey, locale, labels, height = "520
     applied.current = key;
     map.current.setStyle(buildStyle(theme, locale, gbifTaxonKey));
   }, [theme, locale, gbifTaxonKey]);
+
+  // Đổi loài: về góc nhìn toàn cầu để tải ô của cả thế giới, rồi focus lại (xem sự kiện "idle")
+  const focusedKey = useRef(gbifTaxonKey);
+  useEffect(() => {
+    if (!map.current || focusedKey.current === gbifTaxonKey) return;
+    focusedKey.current = gbifTaxonKey;
+    focusFor.current = gbifTaxonKey;
+    focusPass.current = 1;
+    map.current.jumpTo({ center: [20, 20], zoom: 0 });
+  }, [gbifTaxonKey]);
 
   return (
     <div className="relative overflow-hidden rounded-2xl ring-1 ring-forest-900/10" style={{ height }}>
