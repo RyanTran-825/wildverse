@@ -86,10 +86,112 @@ body {
   animation: spider-gait 0.22s ease-in-out infinite reverse;
 }
 
+/* Chớp mắt (theo góc nghiêng đầu rắn) & lè lưỡi chẻ đôi tự nhiên ở ảnh bìa trang chủ */
+@keyframes snake-blink-upper {
+  0%,
+  93.5%,
+  100% {
+    transform: translateY(-22px);
+  }
+  96.2%,
+  97.2% {
+    transform: translateY(0px);
+  }
+}
+
+@keyframes snake-blink-lower {
+  0%,
+  93.5%,
+  100% {
+    transform: translateY(12px);
+  }
+  96.2%,
+  97.2% {
+    transform: translateY(0px);
+  }
+}
+
+/* Lè lưỡi dứt khoát kiểu rắn thật (~0.9s): phóng nhanh -> vẩy nhẹ 2 nhịp -> thụt gọn */
+@keyframes snake-tongue-out {
+  0%,
+  82%,
+  96%,
+  100% {
+    transform: translateX(-52px) scaleX(0.65);
+    opacity: 0;
+  }
+  83% {
+    opacity: 1;
+  }
+  85% {
+    transform: translateX(0px) scaleX(1);
+    opacity: 1;
+  }
+  87.5% {
+    transform: translateX(-4px) scaleX(0.96);
+    opacity: 1;
+  }
+  90% {
+    transform: translateX(2px) scaleX(1.03);
+    opacity: 1;
+  }
+  92.5% {
+    transform: translateX(-6px) scaleX(0.92);
+    opacity: 1;
+  }
+  95% {
+    transform: translateX(-48px) scaleX(0.7);
+    opacity: 0.7;
+  }
+}
+
+@keyframes snake-tongue-wiggle {
+  0%,
+  83.5%,
+  95.5%,
+  100% {
+    transform: rotate(0deg);
+  }
+  85.8% {
+    transform: rotate(-14deg);
+  }
+  88.2% {
+    transform: rotate(12deg);
+  }
+  90.6% {
+    transform: rotate(-13deg);
+  }
+  93% {
+    transform: rotate(7deg);
+  }
+}
+
+.snake-lid-upper {
+  animation: snake-blink-upper 5.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.snake-lid-lower {
+  animation: snake-blink-lower 5.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.snake-tongue-slide {
+  transform-origin: 0px 0px;
+  animation: snake-tongue-out 6.5s ease-in-out infinite;
+}
+
+.snake-tongue-flick {
+  transform-origin: 0px 0px;
+  animation: snake-tongue-wiggle 6.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .plate-dot-ring,
   .spider-walking .spider-legs-a,
-  .spider-walking .spider-legs-b {
+  .spider-walking .spider-legs-b,
+  .snake-lid-upper,
+  .snake-lid-lower,
+  .snake-tongue-slide,
+  .snake-tongue-flick {
     animation: none;
   }
 }
