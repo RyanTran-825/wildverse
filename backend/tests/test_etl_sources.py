@@ -6,6 +6,7 @@ import pytest
 from app.etl.http import CachedClient
 from app.etl.sources import (
     clean_vi_name,
+    commons_license,
     gbif_vernacular_names,
     looks_scientific,
     vi_name_from_extract,
@@ -143,3 +144,18 @@ def test_photographer_from_attribution():
     assert photographer_from("(c) Stan Rullman, some rights reserved (CC BY)") == "Stan Rullman"
     assert photographer_from("(c) A, B, some rights reserved (CC BY-NC)") == "A, B"
     assert photographer_from("no rights reserved") is None
+
+
+@pytest.mark.parametrize(
+    ("short_name", "code"),
+    [
+        ("CC BY-SA 4.0", "cc-by-sa"),
+        ("CC BY 2.0", "cc-by"),
+        ("CC0", "cc0"),
+        ("Public domain", "pd"),
+        ("CC BY-NC-ND 4.0", None),  # không cho chỉnh sửa: không nằm trong danh sách hiển thị
+        ("GFDL", None),
+    ],
+)
+def test_commons_license(short_name, code):
+    assert commons_license(short_name) == code

@@ -1,14 +1,14 @@
-import Image from "next/image";
 import Link from "next/link";
 
 import { ConservationBadge } from "@/components/conservation-badge";
+import { RemoteImage } from "@/components/remote-image";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { SpeciesSummary } from "@/lib/api";
 import { displayName } from "@/lib/labels";
 
-type Props = { species: SpeciesSummary; locale: "vi" | "en"; t: Dictionary; featured?: boolean; className?: string };
+type Props = { species: SpeciesSummary; locale: "vi" | "en"; t: Dictionary; featured?: boolean; className?: string; eager?: boolean };
 
-export function SpeciesCard({ species, locale, t, featured = false, className = "" }: Props) {
+export function SpeciesCard({ species, locale, t, featured = false, className = "", eager = false }: Props) {
   const image = species.primary_image;
   const name = displayName(species, locale);
   return (
@@ -18,10 +18,11 @@ export function SpeciesCard({ species, locale, t, featured = false, className = 
     >
       <div className={`relative overflow-hidden bg-forest-100 ${featured ? "aspect-[4/3] lg:aspect-auto lg:min-h-[320px] lg:flex-1" : "aspect-[4/3]"}`}>
         {image ? (
-          <Image
+          <RemoteImage
             src={image.image_url}
             alt={name}
             fill
+            loading={eager ? "eager" : "lazy"}
             sizes={featured ? "(max-width: 1024px) 100vw, 50vw" : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"}
             className="object-cover transition duration-500 group-hover:scale-105"
           />

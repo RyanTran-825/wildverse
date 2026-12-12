@@ -108,6 +108,34 @@ def summary(lang: str, text: str) -> dict:
     }
 
 
+# Ảnh dự phòng trên Wikimedia Commons cho hoa hồng (iNaturalist giả không biết loài này)
+ROSE_QID = "Q2"
+COMMONS_FILE = "Rosa chinensis Keulemans.jpg"
+COMMONS_INFO = {
+    "query": {
+        "pages": [
+            {
+                "title": f"File:{COMMONS_FILE}",
+                "imageinfo": [
+                    {
+                        "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Rosa.jpg",
+                        "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Rosa.jpg/500px-Rosa.jpg",
+                        "descriptionurl": "https://commons.wikimedia.org/wiki/File:Rosa.jpg",
+                        "width": 2000,
+                        "height": 1500,
+                        "mime": "image/jpeg",
+                        "extmetadata": {
+                            "LicenseShortName": {"value": "Public domain"},
+                            "Artist": {"value": '<a href="//x">John Keulemans</a>'},
+                        },
+                    }
+                ],
+            }
+        ]
+    }
+}
+
+
 def handler(request: httpx.Request) -> httpx.Response:
     url = str(request.url)
     params = request.url.params
@@ -117,7 +145,18 @@ def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"diagnostics": {"matchType": "NONE"}})
     if "vernacularNames" in url:
         return httpx.Response(200, json=GBIF_VERNACULAR)
+    if "commons.wikimedia.org" in url:
+        if params.get("titles") == f"File:{COMMONS_FILE}":
+            return httpx.Response(200, json=COMMONS_INFO)
+        return httpx.Response(200, json={"query": {"pages": [{"missing": True}]}})
     if "wikidata.org" in url:
+        if params.get("action") == "wbgetclaims":
+            if params.get("entity") == ROSE_QID:
+                snak = {"mainsnak": {"datavalue": {"value": COMMONS_FILE}}}
+                return httpx.Response(200, json={"claims": {"P18": [snak]}})
+            return httpx.Response(200, json={"claims": {}})
+        if params.get("action") == "query" and "Rosa chinensis" in params.get("srsearch", ""):
+            return httpx.Response(200, json={"query": {"search": [{"title": ROSE_QID}]}})
         if params.get("action") == "query":
             # Chỉ biết con hổ (theo mã GBIF hoặc tên khoa học); loài khác: không có kết quả
             search = params.get("srsearch", "")
@@ -132,14 +171,30 @@ def handler(request: httpx.Request) -> httpx.Response:
                 json={
                     "results": [
                         {"id": 41945, "name": "Panthera tigris altaica"},
-                        {"id": 41944, "name": "Panthera tigris"},
+                        {
+                            "id": 41944,
+                            "name": "Panthera tigris",
+                            "default_photo": inat_photo(101, "cc-by-nc")["photo"],
+                        },
                     ]
+                },
+            )
+        if params.get("q") == "Amanita muscaria":
+            default = inat_photo(500, None)["photo"]  # ảnh đại diện giữ bản quyền
+            return httpx.Response(
+                200,
+                json={
+                    "results": [{"id": 500, "name": "Amanita muscaria", "default_photo": default}]
                 },
             )
         return httpx.Response(200, json={"results": []})
     if url.startswith("https://api.inaturalist.org/v1/observations?"):
         if params.get("taxon_id") == "41944":
             return httpx.Response(200, json=INAT_OBSERVATIONS)
+        if params.get("taxon_id") == "500":
+            return httpx.Response(
+                200, json={"results": [{"id": 9, "photos": [inat_photo(501, "cc-by")["photo"]]}]}
+            )
         return httpx.Response(200, json={"results": []})
     if "api.inaturalist.org/v1/taxa/41944" in url:
         return httpx.Response(200, json=INAT_TAXON)

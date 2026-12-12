@@ -2,10 +2,10 @@
 
 // Bộ sưu tập ảnh của một loài: lưới kiểu "masonry" giữ đúng tỉ lệ từng ảnh, bấm vào để xem
 // ảnh lớn (phím ← → để chuyển, Esc để đóng). Mỗi ảnh luôn ghi tác giả + giấy phép.
-import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 
 import type { SpeciesImage } from "@/lib/api";
+import { RemoteImage } from "@/components/remote-image";
 import { LICENSES } from "@/lib/labels";
 
 type Labels = { close: string; prev: string; next: string; counter: string };
@@ -42,7 +42,7 @@ export function PhotoGallery({ images, alt, labels }: { images: SpeciesImage[]; 
             onClick={() => setOpen(i)}
             className="group mb-3 block w-full break-inside-avoid overflow-hidden rounded-xl bg-forest-100 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-500"
           >
-            <Image
+            <RemoteImage
               src={img.image_url}
               alt={alt}
               width={img.width ?? 800}
@@ -69,7 +69,7 @@ export function PhotoGallery({ images, alt, labels }: { images: SpeciesImage[]; 
             </button>
           </div>
           <div className="relative flex-1" onClick={(e) => e.stopPropagation()}>
-            <Image
+            <RemoteImage
               key={current.source_url}
               src={current.large_url ?? current.image_url}
               alt={alt}
@@ -100,7 +100,7 @@ export function PhotoGallery({ images, alt, labels }: { images: SpeciesImage[]; 
           </div>
           <div className="px-5 py-3 text-center text-xs text-forest-300" onClick={(e) => e.stopPropagation()}>
             <a href={current.source_url} target="_blank" rel="noreferrer" className="hover:text-white">
-              © {current.photographer ?? "iNaturalist"} · {LICENSES[current.license] ?? current.license} · iNaturalist ↗
+              © {current.photographer ?? current.source} · {LICENSES[current.license] ?? current.license} · {current.source} ↗
             </a>
           </div>
         </div>

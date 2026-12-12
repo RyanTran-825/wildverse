@@ -49,6 +49,10 @@ LICENSES = {
     "Wikidata": ("CC0 1.0", "Wikidata contributors"),
     "Wikipedia": ("CC BY-SA 4.0", "Wikipedia contributors"),
     "iNaturalist": ("Theo từng ảnh (CC)", "iNaturalist contributors"),
+    "Wikimedia Commons": (
+        "Theo từng ảnh (CC / phạm vi công cộng)",
+        "Wikimedia Commons contributors",
+    ),
 }
 
 
@@ -243,7 +247,7 @@ def save_images(db: Session, species: Species, photos: list[InatPhoto], report: 
     for photo in photos:
         used_elsewhere = db.scalar(
             select(SpeciesImage.id).where(
-                SpeciesImage.source == "iNaturalist",
+                SpeciesImage.source == photo.source,
                 SpeciesImage.external_id == str(photo.id),
                 SpeciesImage.species_id != species.id,
             )
@@ -253,7 +257,7 @@ def save_images(db: Session, species: Species, photos: list[InatPhoto], report: 
         position = len(species.images)
         species.images.append(
             SpeciesImage(
-                source="iNaturalist",
+                source=photo.source,
                 external_id=str(photo.id),
                 thumbnail_url=photo.thumbnail_url,
                 image_url=photo.image_url,
@@ -269,10 +273,13 @@ def save_images(db: Session, species: Species, photos: list[InatPhoto], report: 
             )
         )
     if species.images:
-        inat_source = get_or_create_source(
-            db, "iNaturalist", f"https://www.inaturalist.org/taxa/{species.inat_taxon_id}"
-        )
-        link_source(db, species, inat_source, "images")
+        # Ghi nguồn cho từng nơi cung cấp ảnh (iNaturalist, Wikimedia Commons)
+        for provider in {img.source for img in species.images}:
+            if provider == "iNaturalist":
+                url = f"https://www.inaturalist.org/taxa/{species.inat_taxon_id}"
+            else:
+                url = next(i.source_url for i in species.images if i.source == provider)
+            link_source(db, species, get_or_create_source(db, provider, url), "images")
     else:
         report.warnings.append(f"{species.scientific_name}: không có ảnh giấy phép mở")
 

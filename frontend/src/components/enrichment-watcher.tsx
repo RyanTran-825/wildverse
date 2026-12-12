@@ -8,7 +8,8 @@ import { useEffect } from "react";
 const INTERVAL_MS = 2500;
 const MAX_TRIES = 16; // ~40 giây; nguồn chậm hơn thì người xem tự tải lại trang
 
-export function EnrichmentWatcher({ message }: { message: string }) {
+// Không truyền message thì chỉ tự làm mới, không hiện gì (dùng ở trang danh sách).
+export function EnrichmentWatcher({ message }: { message?: string }) {
   const router = useRouter();
 
   useEffect(() => {
@@ -21,6 +22,7 @@ export function EnrichmentWatcher({ message }: { message: string }) {
     return () => clearInterval(timer);
   }, [router]);
 
+  if (!message) return null;
   return (
     <p role="status" className="flex items-start gap-3 rounded-xl bg-leaf-100 px-4 py-3 text-sm text-forest-800">
       <span className="mt-1 h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-forest-600 border-t-transparent" />

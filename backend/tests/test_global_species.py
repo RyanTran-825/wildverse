@@ -61,6 +61,7 @@ def world(db_session):
     with enrich._state_lock:
         enrich._pending.clear()
         enrich._failed_at.clear()
+        enrich._cover_tried.clear()
     return {"tiger": tiger, "rose": rose}
 
 
@@ -192,10 +193,67 @@ def test_published_without_article_fetches_it(api_client, db_session, world, tmp
     assert rose.status == "published"  # chỉ lấy bài, không làm lại từ đầu
 
 
-def test_search_prefetches_visible_stubs(api_client, world):
+def test_list_fetches_covers_for_stubs_on_page(api_client, world):
     calls = []
-    app.dependency_overrides[species_api.get_enrichment_runner] = lambda: calls.append
-    api_client.get("/api/v1/species")  # trang mặc định: không lấy sẵn
-    assert calls == []
+    app.dependency_overrides[species_api.get_cover_runner] = lambda: calls.append
     api_client.get("/api/v1/species", params={"group": "Plants"})
     assert calls == [world["rose"].id]
+    # Mỗi loài chỉ thử một lần, kể cả khi danh sách được tải lại
+    api_client.get("/api/v1/species", params={"group": "Plants"})
+    assert calls == [world["rose"].id]
+    with enrich._state_lock:
+        enrich._pending.clear()
+    body = api_client.get("/api/v1/species").json()
+    # Mọi loài chưa có ảnh (kể cả loài đã có nội dung như gà rừng); rose đã thử rồi
+    without_image = [i for i in body["items"] if i["primary_image"] is None]
+    assert len(calls) == len(without_image) == 4
+
+
+def test_add_cover_keeps_species_a_stub(db_session, world, tmp_path):
+    client = CachedClient(tmp_path / "cache", min_interval=0, client=fake_http_client())
+    tiger = world["tiger"]
+    assert enrich.add_cover(db_session, client, tiger) is True
+    db_session.refresh(tiger)
+    assert tiger.status == "stub"  # nội dung đầy đủ lấy khi có người mở trang
+    assert tiger.inat_taxon_id == 41944
+    assert [i.license for i in tiger.images] == ["cc-by-nc"]
+    assert enrich.add_cover(db_session, client, tiger) is False  # đã có ảnh: không làm lại
+
+
+def test_cover_falls_back_to_open_observation_then_commons(db_session, world, tmp_path):
+    client = CachedClient(tmp_path / "cache", min_interval=0, client=fake_http_client())
+    amanita = db_session.scalar(select(Species).where(Species.col_id == "AMA"))
+    # Ảnh đại diện iNaturalist giữ bản quyền -> lấy ảnh từ một quan sát có giấy phép mở
+    assert enrich.add_cover(db_session, client, amanita) is True
+    assert [(i.source, i.external_id, i.license) for i in amanita.images] == [
+        ("iNaturalist", "501", "cc-by")
+    ]
+    # iNaturalist không biết loài -> ảnh chính trên Wikimedia Commons (Wikidata P18)
+    rose = world["rose"]
+    assert enrich.add_cover(db_session, client, rose) is True
+    img = rose.images[0]
+    assert (img.source, img.license, img.photographer) == (
+        "Wikimedia Commons",
+        "pd",
+        "John Keulemans",
+    )
+    assert img.thumbnail_url.endswith("/250px-Rosa.jpg")
+    assert img.large_url.endswith("/1280px-Rosa.jpg")
+    assert img.source_url == "https://commons.wikimedia.org/wiki/File:Rosa.jpg"
+    providers = {s.data_source.provider for s in rose.sources}
+    assert "Wikimedia Commons" in providers
+
+
+def test_old_content_without_images_is_refreshed(db_session, world):
+    gallus = db_session.scalar(select(Species).where(Species.col_id == "GAL"))
+    gallus.content_version = enrich.FULL_TEXT_VERSION
+    assert enrich.needs_work(gallus)  # không có ảnh: thử lại với các nguồn dự phòng
+    gallus.content_version = enrich.CONTENT_VERSION
+    assert not enrich.needs_work(gallus)
+
+
+def test_enrichment_adds_commons_when_few_photos(db_session, world, tmp_path):
+    client = CachedClient(tmp_path / "cache", min_interval=0, client=fake_http_client())
+    rose = world["rose"]
+    enrich_species(db_session, client, rose)
+    assert [i.source for i in rose.images] == ["Wikimedia Commons"]

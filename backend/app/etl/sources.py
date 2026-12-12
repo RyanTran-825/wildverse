@@ -152,6 +152,16 @@ def _wikidata_entity(client: CachedClient, qid: str) -> WikidataEntity:
     return WikidataEntity(qid=qid, labels=labels, wiki_titles=titles)
 
 
+def wikidata_image(client: CachedClient, qid: str) -> str | None:
+    """Tên file ảnh chính của loài trên Wikimedia Commons (thuộc tính P18), nếu có."""
+    data = client.get_json(
+        WIKIDATA_API,
+        {"action": "wbgetclaims", "entity": qid, "property": "P18", "format": "json"},
+    )
+    claims = (data or {}).get("claims", {}).get("P18") or []
+    return claims[0].get("mainsnak", {}).get("datavalue", {}).get("value") if claims else None
+
+
 def wikidata_lookup(
     client: CachedClient, gbif_key: int | None, scientific_name: str
 ) -> WikidataEntity | None:
@@ -312,12 +322,16 @@ def title_from_url(url: str) -> str:
 INAT_API = "https://api.inaturalist.org/v1"
 # Giấy phép cho phép hiển thị lại kèm ghi công. Loại: không giấy phép (All rights reserved)
 # và các bản ND (cấm chỉnh sửa) vì giao diện sẽ cắt/thu nhỏ ảnh.
-DISPLAY_LICENSES = {"cc0", "cc-by", "cc-by-sa", "cc-by-nc", "cc-by-nc-sa"}
+DISPLAY_LICENSES = {"cc0", "pd", "cc-by", "cc-by-sa", "cc-by-nc", "cc-by-nc-sa"}
+# Bộ lọc photo_license của /v1/observations không nhận "pd"
+INAT_OBS_LICENSES = DISPLAY_LICENSES - {"pd"}
 
 
 @dataclass
 class InatPhoto:
-    id: int
+    """Một ảnh kèm thông tin ghi công: phần lớn từ iNaturalist, ảnh dự phòng từ Commons."""
+
+    id: int | str
     thumbnail_url: str
     image_url: str
     large_url: str | None
@@ -326,10 +340,12 @@ class InatPhoto:
     license: str
     width: int | None
     height: int | None
+    source: str = "iNaturalist"
+    page_url: str | None = None  # trang gốc của ảnh, nếu không phải iNaturalist
 
     @property
     def source_url(self) -> str:
-        return f"https://www.inaturalist.org/photos/{self.id}"
+        return self.page_url or f"https://www.inaturalist.org/photos/{self.id}"
 
 
 def _size_url(photo: dict, size: str) -> str | None:
@@ -370,7 +386,7 @@ def photographer_from(attribution: str) -> str | None:
 
 
 def inat_observation_photos(
-    client: CachedClient, taxon_id: int, limit: int = 18
+    client: CachedClient, taxon_id: int, limit: int = 18, order_by: str = "votes"
 ) -> list[InatPhoto]:
     """Ảnh từ các quan sát đã được cộng đồng xác minh (research grade), nhiều lượt bình chọn
     trước. Mỗi quan sát lấy một ảnh để bộ sưu tập đa dạng: nhiều cá thể, góc chụp, nơi sống.
@@ -381,9 +397,9 @@ def inat_observation_photos(
             "taxon_id": taxon_id,
             "quality_grade": "research",
             "photos": "true",
-            "photo_license": ",".join(sorted(DISPLAY_LICENSES)),
-            "order_by": "votes",
-            "per_page": 40,
+            "photo_license": ",".join(sorted(INAT_OBS_LICENSES)),
+            "order_by": order_by,
+            "per_page": 40 if limit > 5 else 5,
         },
     )
     photos: list[InatPhoto] = []
@@ -439,13 +455,117 @@ def inat_taxon_photos(client: CachedClient, taxon_id: int, limit: int = 6) -> li
     return photos
 
 
-def inat_taxon_lookup(client: CachedClient, scientific_name: str) -> int | None:
-    """Tìm mã loài trên iNaturalist theo tên khoa học (chỉ nhận khi tên khớp chính xác)."""
+def inat_taxon_match(
+    client: CachedClient, scientific_name: str
+) -> tuple[int | None, InatPhoto | None]:
+    """Mã loài trên iNaturalist (tên phải khớp chính xác) kèm ảnh đại diện có giấy phép mở.
+
+    Cả hai nằm sẵn trong một phản hồi tìm kiếm, nên đây là cách rẻ nhất để có ảnh bìa.
+    """
     data = client.get_json(
         f"{INAT_API}/taxa",
         {"q": scientific_name, "rank": "species", "is_active": "true", "per_page": 10},
     )
     for taxon in (data or {}).get("results", []):
         if (taxon.get("name") or "").casefold() == scientific_name.casefold():
-            return int(taxon["id"])
-    return None
+            photo = taxon.get("default_photo")
+            return int(taxon["id"]), _to_photo(photo) if photo else None
+    return None, None
+
+
+def inat_taxon_lookup(client: CachedClient, scientific_name: str) -> int | None:
+    """Tìm mã loài trên iNaturalist theo tên khoa học (chỉ nhận khi tên khớp chính xác)."""
+    return inat_taxon_match(client, scientific_name)[0]
+
+
+# ---------------------------------------------------------------- Wikimedia Commons
+#
+# Nguồn ảnh dự phòng cho loài mà iNaturalist không có ảnh giấy phép mở (thường là loài hiếm,
+# loài đã tuyệt chủng). Mọi file trên Commons đều có giấy phép tự do; ảnh chính của loài lấy từ
+# thuộc tính P18 trên Wikidata. Nhiều khi là tranh minh họa cổ thuộc phạm vi công cộng.
+
+COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+# Commons chỉ tạo sẵn ảnh thu nhỏ ở các cỡ chuẩn này
+COMMONS_SMALL, COMMONS_MEDIUM, COMMONS_LARGE = 250, 500, 1280
+
+
+def commons_license(short_name: str) -> str | None:
+    """ "CC BY-SA 4.0" -> "cc-by-sa", "Public domain" -> "pd". None nếu không nhận ra."""
+    name = short_name.strip().lower()
+    if name.startswith("cc0"):
+        return "cc0"
+    if name.startswith("public domain") or name in {"pd", "pdm"}:
+        return "pd"
+    match = re.match(r"cc[ -]by((?:-nc)?(?:-sa)?(?:-nd)?)\b", name)
+    if not match:
+        return None
+    code = "cc-by" + match.group(1)
+    return code if code in DISPLAY_LICENSES else None
+
+
+def _strip_html(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
+
+
+def commons_photo(client: CachedClient, filename: str) -> InatPhoto | None:
+    """Thông tin một file ảnh trên Commons (cỡ thu nhỏ, tác giả, giấy phép)."""
+    data = client.get_json(
+        COMMONS_API,
+        {
+            "action": "query",
+            "titles": f"File:{filename}",
+            "prop": "imageinfo",
+            "iiprop": "url|size|extmetadata|mime",
+            "iiurlwidth": COMMONS_MEDIUM,
+            "iiextmetadatafilter": "LicenseShortName|Artist",
+            "format": "json",
+            "formatversion": "2",
+        },
+    )
+    pages = (data or {}).get("query", {}).get("pages", [])
+    info = (pages[0].get("imageinfo") or [None])[0] if pages else None
+    if not info or not str(info.get("mime", "")).startswith("image/"):
+        return None
+    meta = info.get("extmetadata", {})
+    license_ = commons_license(meta.get("LicenseShortName", {}).get("value", ""))
+    if not license_:
+        return None
+    original, width = info["url"], info.get("width") or 0
+    medium = info.get("thumburl") or original
+
+    def sized(px: int) -> str:
+        # .../500px-Ten_file.jpg -> .../250px-Ten_file.jpg; ảnh gốc nhỏ hơn thì dùng ảnh gốc
+        if width <= px or f"/{COMMONS_MEDIUM}px-" not in medium:
+            return original
+        return medium.replace(f"/{COMMONS_MEDIUM}px-", f"/{px}px-")
+
+    page_url = info.get("descriptionurl") or (
+        f"https://commons.wikimedia.org/wiki/File:{quote(filename.replace(' ', '_'))}"
+    )
+    if max(len(original), len(medium), len(page_url)) > 480:  # cột URL trong database dài 500
+        return None
+    artist = _strip_html(meta.get("Artist", {}).get("value", "")) or None
+    label = LICENSE_LABELS.get(license_, license_)
+    return InatPhoto(
+        id=filename[:80],
+        thumbnail_url=sized(COMMONS_SMALL),
+        image_url=medium,
+        large_url=sized(COMMONS_LARGE),
+        attribution=f"{artist or 'Wikimedia Commons'}, {label}, via Wikimedia Commons",
+        photographer=artist[:200] if artist else None,
+        license=license_,
+        width=info.get("width"),
+        height=info.get("height"),
+        source="Wikimedia Commons",
+        page_url=page_url,
+    )
+
+
+LICENSE_LABELS = {
+    "cc0": "CC0",
+    "pd": "Public domain",
+    "cc-by": "CC BY",
+    "cc-by-sa": "CC BY-SA",
+    "cc-by-nc": "CC BY-NC",
+    "cc-by-nc-sa": "CC BY-NC-SA",
+}

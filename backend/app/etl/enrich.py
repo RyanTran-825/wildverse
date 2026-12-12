@@ -46,12 +46,16 @@ from app.etl.sources import (
     WikidataEntity,
     WikipediaSummary,
     clean_vi_name,
+    commons_photo,
     gbif_match,
     gbif_vernacular_names,
+    inat_observation_photos,
     inat_taxon_lookup,
+    inat_taxon_match,
     looks_scientific,
     title_from_url,
     vi_name_from_extract,
+    wikidata_image,
     wikidata_lookup,
     wikipedia_article,
     wikipedia_summary,
@@ -63,7 +67,9 @@ log = logging.getLogger(__name__)
 LICENSES.setdefault("Catalogue of Life", ("CC BY 4.0", "Catalogue of Life contributors"))
 
 # 1: tóm tắt Wikipedia + 6 ảnh · 2: toàn văn bài theo mục + tới 24 ảnh từ các quan sát
-CONTENT_VERSION = 2
+# 3: ảnh dự phòng (quan sát iNaturalist khi ảnh đại diện giữ bản quyền, Wikimedia Commons)
+CONTENT_VERSION = 3
+FULL_TEXT_VERSION = 2  # bản cũ hơn thì phải lấy lại cả bài; bản 2 chỉ cần lấy lại nếu thiếu ảnh
 
 # Tên giới mà GBIF hiểu; giới khác (vd. virus theo cách xếp mới của COL) thì khớp không lọc giới
 GBIF_KINGDOMS = {"Animalia", "Plantae", "Fungi", "Chromista", "Protozoa", "Bacteria", "Archaea"}
@@ -103,6 +109,30 @@ def _wikipedia(client: CachedClient, titles: dict[str, str], name: str, out: Fet
             out.articles[lang] = article
 
 
+FEW_PHOTOS = 3  # ít hơn số này thì bổ sung ảnh chính của loài trên Wikimedia Commons
+
+
+def commons_fallback(
+    client: CachedClient, name: str, entity: WikidataEntity | None = None
+) -> InatPhoto | None:
+    """Ảnh chính của loài trên Wikimedia Commons (thuộc tính P18 của Wikidata).
+
+    Dùng khi iNaturalist không có ảnh giấy phép mở: thường là loài hiếm hoặc đã tuyệt chủng,
+    ảnh trên Commons nhiều khi là tranh minh họa cổ thuộc phạm vi công cộng.
+    """
+    entity = entity or wikidata_lookup(client, None, name)
+    filename = wikidata_image(client, entity.qid) if entity else None
+    return commons_photo(client, filename) if filename else None
+
+
+def _add_commons(client: CachedClient, name: str, got: Fetched) -> None:
+    if len(got.photos) >= FEW_PHOTOS:
+        return
+    photo = commons_fallback(client, name, got.entity)
+    if photo and all(p.source_url != photo.source_url for p in got.photos):
+        got.photos.append(photo)
+
+
 def fetch_all(client: CachedClient, name: str, kingdom: str | None, inat_id: int | None) -> Fetched:
     out = Fetched()
 
@@ -123,6 +153,7 @@ def fetch_all(client: CachedClient, name: str, kingdom: str | None, inat_id: int
     with ThreadPoolExecutor(2) as pool:
         for task in [pool.submit(gbif_and_wiki), pool.submit(inat)]:
             task.result()  # lỗi ở luồng con được ném lại ở đây
+    _add_commons(client, name, out)
     return out
 
 
@@ -228,6 +259,7 @@ def refresh_content(db: Session, client: CachedClient, species: Species) -> None
     with ThreadPoolExecutor(2) as pool:
         for task in [pool.submit(articles), pool.submit(photos)]:
             task.result()
+    _add_commons(client, name, got)
 
     _apply_articles(species, got)
     species.inat_taxon_id = got.inat_id
@@ -237,16 +269,18 @@ def refresh_content(db: Session, client: CachedClient, species: Species) -> None
 
 
 def needs_work(species: Species) -> bool:
-    """Loài chỉ có tên, hoặc có nội dung lấy theo cách cũ (thiếu toàn văn, ít ảnh)."""
-    return species.status == "stub" or (
-        species.status in ("published", "enriched")
-        and (species.content_version or 0) < CONTENT_VERSION
-    )
+    """Loài chỉ có tên, hoặc có nội dung lấy theo cách cũ (thiếu toàn văn, hoặc không có ảnh)."""
+    if species.status == "stub":
+        return True
+    if species.status not in ("published", "enriched"):
+        return False
+    version = species.content_version or 0
+    return version < FULL_TEXT_VERSION or (version < CONTENT_VERSION and not species.images)
 
 
 # ---------------------------------------------------------------- chạy nền
 
-MAX_WORKERS = 3  # số loài làm cùng lúc
+MAX_WORKERS = 4  # số loài làm cùng lúc
 MAX_PENDING = 40  # hàng đợi đầy thì bỏ qua yêu cầu mới (người xem mở lại trang sẽ xếp lại)
 RETRY_AFTER_S = 600  # lỗi (mạng, API) thì 10 phút sau mới thử lại loài đó
 
@@ -278,6 +312,77 @@ def schedule(species_id: uuid.UUID) -> bool:
 def submit(species_id: uuid.UUID, session_factory: Callable[[], Session]) -> None:
     """Đưa vào thread pool rồi trả về ngay (không giữ request hay tác vụ nền khác)."""
     _executor.submit(run_enrichment, species_id, session_factory)
+
+
+# ---------------------------------------------------------------- ảnh bìa cho trang danh sách
+#
+# Làm giàu đầy đủ một loài mất vài giây đến vài chục giây (bài Wikipedia, 24 ảnh...). Thẻ trong
+# trang danh sách chỉ cần một ảnh bìa: lấy riêng bằng MỘT lệnh gọi iNaturalist, nhanh hơn nhiều.
+# Loài vẫn là "stub"; nội dung đầy đủ được lấy khi có người mở trang của nó.
+
+COVER_WORKERS = 3
+_cover_executor = ThreadPoolExecutor(COVER_WORKERS, thread_name_prefix="cover")
+_cover_tried: set[uuid.UUID] = set()  # đã thử (kể cả không có ảnh): không thử lại trong phiên chạy
+
+
+def add_cover(db: Session, client: CachedClient, species: Species) -> bool:
+    """Gắn một ảnh bìa cho loài chưa có ảnh. True nếu có ảnh mới.
+
+    Thử lần lượt, dừng ở nguồn đầu tiên có ảnh giấy phép mở:
+    ảnh đại diện iNaturalist -> ảnh từ một quan sát iNaturalist -> ảnh chính trên Wikimedia Commons.
+    (Ảnh đại diện trên iNaturalist hay là ảnh giữ bản quyền dù loài có hàng nghìn ảnh mở khác.)
+    """
+    if species.images:
+        return False
+    name = species.scientific_name
+    inat_id, photo = inat_taxon_match(client, name)
+    if inat_id and not species.inat_taxon_id:
+        species.inat_taxon_id = inat_id
+    if not photo and inat_id:
+        # Thứ tự mặc định: nhanh hơn nhiều so với xếp theo bình chọn, đủ tốt cho một ảnh bìa
+        found = inat_observation_photos(client, inat_id, limit=1, order_by="id")
+        photo = found[0] if found else None
+    if not photo:
+        photo = commons_fallback(client, name)
+    if photo:
+        save_images(db, species, [photo], LoadReport())
+    db.commit()
+    return bool(species.images)
+
+
+def schedule_cover(species_id: uuid.UUID) -> bool:
+    """Như schedule(), nhưng mỗi loài chỉ thử lấy ảnh bìa một lần."""
+    with _state_lock:
+        if species_id in _cover_tried:
+            return False
+        if len(_cover_tried) > 100_000:  # giữ bộ nhớ có giới hạn
+            _cover_tried.clear()
+    if not schedule(species_id):
+        return False
+    with _state_lock:
+        _cover_tried.add(species_id)
+    return True
+
+
+def submit_cover(species_id: uuid.UUID, session_factory: Callable[[], Session]) -> None:
+    _cover_executor.submit(run_cover, species_id, session_factory)
+
+
+def run_cover(
+    species_id: uuid.UUID,
+    session_factory: Callable[[], Session],
+    client_factory: Callable[[], CachedClient] = default_client,
+) -> None:
+    try:
+        with session_factory() as db:
+            species = db.get(Species, species_id)
+            if species is not None and not species.images:
+                add_cover(db, client_factory(), species)
+    except Exception:
+        log.exception("Lấy ảnh bìa loài %s thất bại", species_id)
+    finally:
+        with _state_lock:
+            _pending.discard(species_id)
 
 
 def run_enrichment(

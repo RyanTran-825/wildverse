@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -8,6 +7,7 @@ import { AnnotatedPlate, PlateCredit } from "@/components/annotated-plate";
 import { ConservationBadge } from "@/components/conservation-badge";
 import { EnrichmentWatcher } from "@/components/enrichment-watcher";
 import { PhotoGallery } from "@/components/photo-gallery";
+import { RemoteImage } from "@/components/remote-image";
 import { articleLength, WikiArticle } from "@/components/wiki-article";
 import { SpeciesMapLoader } from "@/components/species-map-loader";
 import { PLATES } from "@/data/plates";
@@ -81,7 +81,7 @@ async function SpeciesContent({ params }: { params: Params }) {
           {plate ? (
             <AnnotatedPlate plate={plate} locale={locale} alt={name} priority showLegendOnMobile={false} className="absolute inset-0" />
           ) : hero ? (
-            <Image src={hero.large_url ?? hero.image_url} alt={name} fill priority sizes="100vw" className="object-cover" />
+            <RemoteImage src={hero.large_url ?? hero.image_url} alt={name} fill priority sizes="100vw" className="object-cover" />
           ) : null}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-forest-950 via-forest-950/20 to-forest-950/60" />
           <div className="absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-6 pb-8">
@@ -249,7 +249,7 @@ function Credit({ image, dark = false }: { image: SpeciesImage; dark?: boolean }
       rel="noreferrer"
       className={`text-xs hover:underline ${dark ? "text-white/60 hover:text-white" : "text-forest-600"}`}
     >
-      © {image.photographer ?? "iNaturalist"} · {LICENSES[image.license] ?? image.license} · iNaturalist
+      © {image.photographer ?? image.source} · {LICENSES[image.license] ?? image.license} · {image.source}
     </a>
   );
 }

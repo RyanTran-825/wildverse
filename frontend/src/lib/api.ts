@@ -13,6 +13,7 @@ export type SpeciesImage = {
   attribution: string;
   photographer: string | null;
   license: string;
+  source: string; // iNaturalist | Wikimedia Commons
   source_url: string;
 };
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { PageBand } from "@/components/page-band";
+import { EnrichmentWatcher } from "@/components/enrichment-watcher";
 import { SpeciesCard } from "@/components/species-card";
 import { getDictionary } from "@/i18n/dictionaries";
 import { listSpecies } from "@/lib/api";
@@ -130,6 +131,9 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
     return `/${locale}/species${s ? `?${s}` : ""}`;
   };
   const hasNext = page < MAX_PAGE && (total_capped || page * PAGE_SIZE < total);
+  // Backend đang lấy ảnh bìa cho các loài "chỉ có tên" chưa có ảnh trên trang này:
+  // tự làm mới để ảnh hiện ra ngay khi có, người xem không phải tải lại.
+  const prefetching = items.some((s) => s.status === "stub" && !s.primary_image);
 
   return (
     <>
@@ -138,10 +142,11 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
         {page > 1 && <> · {t.explore.page(page)}</>}
       </p>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {items.map((s) => (
-          <SpeciesCard key={s.slug} species={s} locale={locale} t={t} />
+        {items.map((s, i) => (
+          <SpeciesCard key={s.slug} species={s} locale={locale} t={t} eager={i < 8} />
         ))}
       </div>
+      {prefetching && <EnrichmentWatcher />}
       <nav className="mt-10 flex items-center justify-between border-t border-forest-900/10 pt-6 text-sm font-medium">
         {page > 1 ? (
           <Link href={pageHref(page - 1)} className="text-forest-700 hover:text-ember-600">

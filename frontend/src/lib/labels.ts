@@ -28,6 +28,7 @@ export const IUCN_STYLES: Record<string, string> = {
 
 export const LICENSES: Record<string, string> = {
   cc0: "CC0",
+  pd: "Public domain",
   "cc-by": "CC BY",
   "cc-by-sa": "CC BY-SA",
   "cc-by-nc": "CC BY-NC",

@@ -72,14 +72,16 @@ def get_enrichment_runner() -> Callable[[uuid.UUID], None]:
     return lambda species_id: enrich.submit(species_id, SessionLocal)
 
 
-PREFETCH = 8  # số loài "chỉ có tên" đầu kết quả được lấy sẵn nội dung
+def get_cover_runner() -> Callable[[uuid.UUID], None]:
+    """Hàm đưa một loài vào hàng lấy ảnh bìa (trả về ngay). Dependency: test thay bằng bản giả."""
+    return lambda species_id: enrich.submit_cover(species_id, SessionLocal)
 
 
 @router.get("", response_model=SpeciesList)
 def list_species(
     db: DbSession,
     background: BackgroundTasks,
-    runner: Annotated[Callable[[uuid.UUID], None], Depends(get_enrichment_runner)],
+    cover_runner: Annotated[Callable[[uuid.UUID], None], Depends(get_cover_runner)],
     q: Annotated[
         str | None, Query(max_length=100, description="Tên khoa học hoặc tên thường")
     ] = None,
@@ -133,12 +135,11 @@ def list_species(
         .limit(limit)
         .offset(offset)
     ).all()
-    # Lấy sẵn nội dung cho vài loài đầu kết quả khi người xem đang tìm/lọc: lúc họ bấm vào,
-    # trang thường đã có ảnh và mô tả. Hàng đợi có giới hạn nên không làm quá tải nguồn.
-    if query or group or kingdom:
-        for species in [s for s in rows if s.status == "stub"][:PREFETCH]:
-            if enrich.schedule(species.id):
-                background.add_task(runner, species.id)
+    # Loài "chỉ có tên" trên trang này chưa có ảnh: lấy ảnh bìa chạy nền (một lệnh gọi mỗi loài),
+    # trang danh sách tự làm mới để ảnh hiện ra. Nội dung đầy đủ lấy khi có người mở trang loài.
+    for species in rows:
+        if not species.images and enrich.schedule_cover(species.id):
+            background.add_task(cover_runner, species.id)
 
     return SpeciesList(
         items=[to_summary(s) for s in rows],

@@ -16,6 +16,7 @@ class ImageOut(BaseModel):
     attribution: str
     photographer: str | None
     license: str
+    source: str  # iNaturalist | Wikimedia Commons
     source_url: str
 
 
