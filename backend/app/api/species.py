@@ -1,12 +1,22 @@
-"""API bách khoa: danh sách loài (có tìm kiếm, lọc, phân trang) và chi tiết một loài."""
+"""API bách khoa: danh sách loài (tìm kiếm, lọc, phân trang), thống kê và chi tiết một loài.
 
+Bảng species có khoảng 2,3 triệu loài (tầng tên từ Catalogue of Life), nên:
+- đếm kết quả chỉ tới COUNT_CAP rồi dừng (đếm hết hàng triệu dòng mỗi request quá chậm);
+- sắp xếp theo index ix_species_listing: loài đã có nội dung lên trước, rồi theo tên;
+- trang của loài "stub" (mới có tên) kích hoạt làm giàu nội dung chạy nền.
+"""
+
+import time
+import uuid
+from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_, select
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from sqlalchemy import func, literal_column, select, union
 from sqlalchemy.orm import Session, selectinload
 
-from app.db.session import get_db
+from app.db.session import SessionLocal, get_db
+from app.etl import enrich
 from app.models import Species, SpeciesName, SpeciesSource
 from app.schemas.species import (
     ImageOut,
@@ -14,6 +24,7 @@ from app.schemas.species import (
     SourceOut,
     SpeciesDetail,
     SpeciesList,
+    SpeciesStats,
     SpeciesSummary,
     Taxonomy,
 )
@@ -21,6 +32,11 @@ from app.schemas.species import (
 router = APIRouter(prefix="/api/v1/species", tags=["species"])
 
 DbSession = Annotated[Session, Depends(get_db)]
+
+VISIBLE = ("published", "enriched", "stub")
+COUNT_CAP = 10_000
+# Viết đúng như biểu thức trong index ix_species_listing để Postgres dùng được index đó
+NOT_PUBLISHED_FIRST = literal_column("species.status <> 'published'")
 
 
 def preferred_name(species: Species, language: str) -> str | None:
@@ -41,6 +57,8 @@ def to_summary(species: Species) -> SpeciesSummary:
         common_name_vi=preferred_name(species, "vi"),
         common_name_en=preferred_name(species, "en"),
         animal_group=species.animal_group,
+        kingdom=species.kingdom,
+        status=species.status,
         family=species.family,
         conservation_status=conservation_status(species),
         is_cv_supported=species.is_cv_supported,
@@ -55,38 +73,95 @@ def list_species(
     q: Annotated[
         str | None, Query(max_length=100, description="Tên khoa học hoặc tên thường")
     ] = None,
-    group: Annotated[str | None, Query(description="Birds, Mammals, Reptiles, ...")] = None,
+    group: Annotated[str | None, Query(description="Mammals, Birds, Plants, Fungi, ...")] = None,
+    kingdom: Annotated[str | None, Query(description="Animalia, Plantae, Fungi, ...")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 24,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
 ) -> SpeciesList:
-    stmt = select(Species).where(Species.status == "published")
+    stmt = select(Species).where(Species.status.in_(VISIBLE))
     if group:
         stmt = stmt.where(Species.animal_group == group)
-    if q:
-        pattern = f"%{q.strip()}%"
-        # ILIKE: không phân biệt hoa thường. Index trigram giúp truy vấn này nhanh.
-        name_match = select(SpeciesName.species_id).where(SpeciesName.name.ilike(pattern))
-        stmt = stmt.where(or_(Species.scientific_name.ilike(pattern), Species.id.in_(name_match)))
+    if kingdom:
+        stmt = stmt.where(Species.kingdom == kingdom)
 
-    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    order_by = [NOT_PUBLISHED_FIRST, Species.scientific_name]
+    query = (q or "").strip()
+    if query:
+        pattern = f"%{query}%"
+        # Tìm trong tên khoa học và tên thường; index trigram giúp ILIKE '%...%' chạy nhanh
+        matching_ids = union(
+            select(Species.id).where(Species.scientific_name.ilike(pattern)),
+            select(SpeciesName.species_id).where(SpeciesName.name.ilike(pattern)),
+        )
+        stmt = stmt.where(Species.id.in_(matching_ids))
+        # Tên khớp chính xác lên đầu ("Panthera tigris" trước "Panthera tigris altaica")
+        order_by.insert(0, (func.lower(Species.scientific_name) == query.lower()).desc())
+
+    counted = (
+        db.scalar(
+            select(func.count()).select_from(
+                stmt.with_only_columns(Species.id).limit(COUNT_CAP + 1).subquery()
+            )
+        )
+        or 0
+    )
     rows = db.scalars(
         stmt.options(
             selectinload(Species.names),
             selectinload(Species.conservation),
             selectinload(Species.images),
         )
-        .order_by(Species.animal_group, Species.scientific_name)
+        .order_by(*order_by)
         .limit(limit)
         .offset(offset)
     ).all()
-    return SpeciesList(items=[to_summary(s) for s in rows], total=total, limit=limit, offset=offset)
+    return SpeciesList(
+        items=[to_summary(s) for s in rows],
+        total=min(counted, COUNT_CAP),
+        total_capped=counted > COUNT_CAP,
+        limit=limit,
+        offset=offset,
+    )
+
+
+_stats_cache: tuple[float, SpeciesStats] | None = None
+STATS_TTL_S = 3600
+
+
+@router.get("/stats", response_model=SpeciesStats)
+def species_stats(db: DbSession) -> SpeciesStats:
+    """Tổng số loài và số loài theo nhóm (đếm hàng triệu dòng mất ~1 giây nên cache 1 giờ)."""
+    global _stats_cache
+    if _stats_cache and time.monotonic() - _stats_cache[0] < STATS_TTL_S:
+        return _stats_cache[1]
+    rows = db.execute(
+        select(Species.animal_group, func.count())
+        .where(Species.status.in_(VISIBLE))
+        .group_by(Species.animal_group)
+    ).all()
+    by_group: dict[str, int] = {}
+    for group, n in rows:
+        by_group[group or "Other"] = by_group.get(group or "Other", 0) + n
+    stats = SpeciesStats(total=sum(by_group.values()), by_group=by_group)
+    _stats_cache = (time.monotonic(), stats)
+    return stats
+
+
+def get_enrichment_runner() -> Callable[[uuid.UUID], None]:
+    """Hàm chạy nền để làm giàu một loài. Tách thành dependency để test thay bằng bản giả."""
+    return lambda species_id: enrich.run_enrichment(species_id, SessionLocal)
 
 
 @router.get("/{slug}", response_model=SpeciesDetail)
-def get_species(slug: str, db: DbSession) -> SpeciesDetail:
+def get_species(
+    slug: str,
+    db: DbSession,
+    background: BackgroundTasks,
+    runner: Annotated[Callable[[uuid.UUID], None], Depends(get_enrichment_runner)],
+) -> SpeciesDetail:
     species = db.scalar(
         select(Species)
-        .where(Species.slug == slug, Species.status == "published")
+        .where(Species.slug == slug, Species.status.in_(VISIBLE))
         .options(
             selectinload(Species.names),
             selectinload(Species.conservation),
@@ -97,9 +172,15 @@ def get_species(slug: str, db: DbSession) -> SpeciesDetail:
     if species is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy loài")
 
+    # Lần đầu có người mở trang loài chỉ có tên: lấy mô tả, ảnh... sau khi đã trả response
+    if species.status == "stub" and enrich.schedule(species.id):
+        background.add_task(runner, species.id)
+
     summary = to_summary(species)
     return SpeciesDetail(
         **summary.model_dump(),
+        authorship=species.authorship,
+        col_id=species.col_id,
         taxonomy=Taxonomy.model_validate(species, from_attributes=True),
         description_vi=species.description_vi,
         description_en=species.description_en,

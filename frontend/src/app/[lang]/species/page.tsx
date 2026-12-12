@@ -100,9 +100,15 @@ function FilterChip({ href, active, children }: { href: string; active: boolean;
   );
 }
 
+const PAGE_SIZE = 24;
+const MAX_PAGE = 400; // backend nhận offset tối đa 100.000
+
 async function Results({ searchParams }: { searchParams: SearchParams }) {
   const [{ locale, t }, params] = await Promise.all([getDictionary(), searchParams]);
-  const result = await listSpecies({ q: first(params.q), group: first(params.group) });
+  const q = first(params.q);
+  const group = first(params.group);
+  const page = Math.min(Math.max(Number(first(params.page)) || 1, 1), MAX_PAGE);
+  const result = await listSpecies({ q, group, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
 
   if (!result.ok) {
     return (
@@ -111,16 +117,48 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
       </p>
     );
   }
-  const { items, total } = result.data;
+  const { items, total, total_capped } = result.data;
   if (items.length === 0) return <p className="text-forest-700">{t.explore.empty}</p>;
+
+  // Giữ từ khóa và nhóm đang lọc khi chuyển trang
+  const pageHref = (p: number) => {
+    const query = new URLSearchParams();
+    if (q) query.set("q", q);
+    if (group) query.set("group", group);
+    if (p > 1) query.set("page", String(p));
+    const s = query.toString();
+    return `/${locale}/species${s ? `?${s}` : ""}`;
+  };
+  const hasNext = page < MAX_PAGE && (total_capped || page * PAGE_SIZE < total);
+
   return (
     <>
-      <p className="mb-4 text-sm text-forest-600">{t.explore.count(total)}</p>
+      <p className="mb-4 text-sm text-forest-600">
+        {t.explore.count(total, total_capped)}
+        {page > 1 && <> · {t.explore.page(page)}</>}
+      </p>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         {items.map((s) => (
           <SpeciesCard key={s.slug} species={s} locale={locale} t={t} />
         ))}
       </div>
+      <nav className="mt-10 flex items-center justify-between border-t border-forest-900/10 pt-6 text-sm font-medium">
+        {page > 1 ? (
+          <Link href={pageHref(page - 1)} className="text-forest-700 hover:text-ember-600">
+            {t.explore.prev}
+          </Link>
+        ) : (
+          <span />
+        )}
+        <span className="text-forest-500">{t.explore.page(page)}</span>
+        {hasNext ? (
+          <Link href={pageHref(page + 1)} className="text-forest-700 hover:text-ember-600">
+            {t.explore.next}
+          </Link>
+        ) : (
+          <span />
+        )}
+      </nav>
     </>
   );
 }

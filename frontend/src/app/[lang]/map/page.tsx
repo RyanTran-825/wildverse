@@ -38,9 +38,11 @@ async function MapContent({ searchParams }: { searchParams: PageProps<"/[lang]/m
   ]);
   if (!result.ok) return <p className="text-ember-600">{result.error}</p>;
 
-  const species = [...result.data.items].sort((a, b) =>
+  // Chỉ các loài đã có nội dung (bảng có hàng triệu loài mới có tên, không liệt kê hết được)
+  const species = result.data.items.filter((s) => s.status === "published").sort((a, b) =>
     displayName(a, locale).localeCompare(displayName(b, locale), locale),
   );
+  if (species.length === 0) return <p className="text-forest-700">{t.explore.empty}</p>;
   const wanted = typeof params.species === "string" ? params.species : DEFAULT_SLUG;
   const selected = species.find((s) => s.slug === wanted) ?? species[0];
 

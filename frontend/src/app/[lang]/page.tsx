@@ -8,7 +8,7 @@ import { FeaturedTreeShowcase } from "@/components/featured-tree-showcase";
 import { SpeciesMapLoader } from "@/components/species-map-loader";
 import { COVER_PLATE, PLATES } from "@/data/plates";
 import { getDictionary } from "@/i18n/dictionaries";
-import { getSpecies, listSpecies } from "@/lib/api";
+import { getSpecies, getSpeciesStats, listSpecies } from "@/lib/api";
 import { displayName } from "@/lib/labels";
 
 // Bố cục kiểu tạp chí: trang bìa (chữ một bên, ảnh một bên) -> mục lục -> bài chân dung loài
@@ -134,18 +134,21 @@ export default async function Home() {
       </section>
 
       {/* ================= LOÀI NỔI BẬT ================= */}
-      <section className="mx-auto max-w-7xl px-6 py-20">
-        <SectionHeading
-          title={t.home.featuredTitle}
-          aside={
-            <Link href={`/${locale}/species`} className="text-ember-600 hover:underline">
-              {t.home.featuredLink} →
-            </Link>
-          }
-        />
-        <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-forest-100" />}>
-          <Featured />
-        </Suspense>
+      {/* Không có lề dưới: gò đất ở chân cây nối thẳng vào khu bản đồ (cùng màu paper-dark) */}
+      <section className="overflow-hidden">
+        <div className="mx-auto max-w-7xl px-6 pt-20">
+          <SectionHeading
+            title={t.home.featuredTitle}
+            aside={
+              <Link href={`/${locale}/species`} className="text-ember-600 hover:underline">
+                {t.home.featuredLink} →
+              </Link>
+            }
+          />
+          <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-forest-100" />}>
+            <Featured />
+          </Suspense>
+        </div>
       </section>
 
       {/* ================= BẢN ĐỒ ================= */}
@@ -181,8 +184,13 @@ function CoverNumber({ value }: { value: string }) {
 }
 
 async function SpeciesTotal() {
-  const result = await listSpecies({ limit: 1 });
-  return <CoverNumber value={result.ok ? String(result.data.total) : "—"} />;
+  const [{ locale }, result] = await Promise.all([getDictionary(), getSpeciesStats()]);
+  // Số lớn viết gọn cho vừa ô: 2.327.572 -> "2,3 Tr" (vi) / "2.3M" (en)
+  const compact = new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  });
+  return <CoverNumber value={result.ok ? compact.format(result.data.total) : "—"} />;
 }
 
 function SectionHeading({ title, aside }: { title: string; aside?: React.ReactNode }) {

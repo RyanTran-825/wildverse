@@ -1,7 +1,7 @@
 export const vi = {
   meta: {
     title: "WILDVERSE · Bách khoa đa dạng sinh học",
-    description: "Tra cứu, nhận diện và tìm hiểu các loài động vật Việt Nam và Đông Nam Á.",
+    description: "Tra cứu, nhận diện và tìm hiểu hơn 2 triệu loài sinh vật trên khắp Trái Đất.",
   },
   nav: {
     home: "Trang chủ",
@@ -15,7 +15,7 @@ export const vi = {
   hero: {
     eyebrow: "Bách khoa đa dạng sinh học",
     subtitle:
-      "Khám phá các loài động vật hoang dã của Việt Nam và Đông Nam Á: tra cứu, nhận diện qua ảnh, và xem chúng sống ở đâu.",
+      "Khám phá hơn 2 triệu loài sinh vật, từ rừng Việt Nam đến khắp các châu lục: tra cứu, nhận diện qua ảnh, và xem chúng sống ở đâu.",
     cta: "Khám phá các loài",
     ctaMap: "Xem bản đồ phân bố",
     plateTitle: "Chà vá chân đỏ",
@@ -32,15 +32,15 @@ export const vi = {
       "Bộ áo khoang đỏ, đen, xám của rắn sữa là một màn đóng giả: loài rắn không nọc độc này mang màu sắc gần giống rắn san hô có nọc, khiến kẻ săn mồi phải dè chừng.",
     note: "Loài bản địa châu Mỹ, chỉ dùng làm ảnh bìa minh hoạ.",
     lines: [
-      { value: "6", text: "nhóm động vật: thú, chim, bò sát, lưỡng cư, cá, côn trùng" },
+      { value: "10", text: "nhóm sinh vật: thú, chim, bò sát, lưỡng cư, cá, côn trùng, thực vật, nấm..." },
       { value: "1", text: "bản đồ phân bố dựng từ quan sát thực địa trên GBIF" },
     ],
-    speciesLine: "loài động vật Việt Nam và Đông Nam Á",
+    speciesLine: "loài sinh vật trên khắp Trái Đất",
   },
   toc: {
     title: "Trong số này",
     items: [
-      { title: "Khám phá loài", text: "Tra cứu theo tên tiếng Việt, tên khoa học hoặc nhóm động vật.", href: "/species" },
+      { title: "Khám phá loài", text: "Tra cứu theo tên tiếng Việt, tên khoa học hoặc nhóm sinh vật.", href: "/species" },
       { title: "Bản đồ phân bố", text: "Mỗi loài sống ở đâu, dựng từ hàng nghìn quan sát thực địa.", href: "/map" },
       { title: "Nhận diện qua ảnh", text: "Tải ảnh lên, mô hình AI đoán tên loài.", href: null },
       { title: "Trợ lý hỏi đáp", text: "Hỏi bằng tiếng Việt, trả lời kèm nguồn tham khảo.", href: null },
@@ -55,7 +55,7 @@ export const vi = {
     featuredTitle: "Một vài cư dân của rừng Việt Nam",
     featuredLink: "Xem tất cả loài",
     statsSpecies: "loài trong bách khoa",
-    statsGroups: "nhóm động vật",
+    statsGroups: "nhóm sinh vật",
     statsSources: "nguồn dữ liệu mở: GBIF, iNaturalist, Wikipedia",
     mapTitle: "Chúng sống ở đâu?",
     mapText:
@@ -68,7 +68,12 @@ export const vi = {
     searchPlaceholder: "Tìm theo tên: chào mào, Pycnonotus, tiger...",
     search: "Tìm",
     all: "Tất cả",
-    count: (n: number) => `${n} loài`,
+    count: (n: number, capped = false) =>
+      capped ? `Hơn ${n.toLocaleString("vi-VN")} loài` : `${n.toLocaleString("vi-VN")} loài`,
+    prev: "← Trang trước",
+    next: "Trang sau →",
+    page: (p: number) => `Trang ${p}`,
+    stub: "Mới có tên",
     empty: "Không tìm thấy loài nào phù hợp.",
     noImage: "Chưa có ảnh",
     loadError: "Không tải được danh sách loài",
@@ -79,6 +84,11 @@ export const vi = {
     readMore: "Đọc tiếp trên Wikipedia (CC BY-SA 4.0)",
     onlyOtherLanguage: "Chưa có mô tả tiếng Việt, đang hiển thị bản tiếng Anh.",
     noDescription: "Chưa có mô tả.",
+    enriching:
+      "Đang tổng hợp mô tả, ảnh và tình trạng bảo tồn từ GBIF, iNaturalist và Wikipedia. Trang sẽ tự cập nhật sau vài giây.",
+    enrichedEmpty:
+      "Các nguồn mở chưa có mô tả cho loài này. Trang hiện có tên khoa học và vị trí phân loại từ Catalogue of Life.",
+    authorship: "Tác giả đặt tên",
     taxonomy: "Phân loại học",
     ranks: { kingdom: "Giới", phylum: "Ngành", class: "Lớp", order: "Bộ", family: "Họ", genus: "Chi", species: "Loài" },
     otherNames: "Tên khác",
@@ -120,6 +130,10 @@ export const vi = {
     Amphibians: "Lưỡng cư",
     Fish: "Cá",
     Insects: "Côn trùng",
+    OtherAnimals: "Động vật khác",
+    Plants: "Thực vật",
+    Fungi: "Nấm",
+    Other: "Sinh vật khác",
   } as Record<string, string>,
   iucn: {
     LC: "Ít quan ngại",
@@ -133,14 +147,14 @@ export const vi = {
     NE: "Chưa đánh giá",
   } as Record<string, string>,
   footer: {
-    tagline: "Bách khoa đa dạng sinh học Việt Nam và Đông Nam Á",
+    tagline: "Bách khoa đa dạng sinh học toàn cầu, ưu tiên tiếng Việt",
     about:
       "Tra cứu, nhận diện và tìm hiểu động vật hoang dã bằng dữ liệu khoa học mở và trí tuệ nhân tạo.",
     hotlineTitle: "Phát hiện động vật hoang dã bị buôn bán, nuôi nhốt trái phép?",
     hotlineText: "Báo miễn phí cho Trung tâm Giáo dục Thiên nhiên (ENV), thứ Hai đến thứ Sáu, 8:00 đến 17:30.",
     hotlineCta: "Gọi 1800-1522",
     explore: "Khám phá",
-    groups: "Nhóm động vật",
+    groups: "Nhóm sinh vật",
     data: "Nguồn dữ liệu mở",
     project: "Dự án",
     sourceCode: "Mã nguồn trên GitHub",

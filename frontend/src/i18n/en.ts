@@ -3,7 +3,7 @@ import type { vi } from "./vi";
 export const en: typeof vi = {
   meta: {
     title: "WILDVERSE · Biodiversity Encyclopedia",
-    description: "Explore, identify and learn about the wildlife of Vietnam and Southeast Asia.",
+    description: "Explore, identify and learn about more than 2 million species on Earth.",
   },
   nav: {
     home: "Home",
@@ -17,7 +17,7 @@ export const en: typeof vi = {
   hero: {
     eyebrow: "Biodiversity encyclopedia",
     subtitle:
-      "Discover the wildlife of Vietnam and Southeast Asia: look species up, identify them from photos, and see where they live.",
+      "Discover more than 2 million species, from the forests of Vietnam to every continent: look them up, identify them from photos, and see where they live.",
     cta: "Explore species",
     ctaMap: "See distribution map",
     plateTitle: "Red-shanked douc",
@@ -34,15 +34,15 @@ export const en: typeof vi = {
       "The milk snake's red, black and grey bands are a disguise: this harmless, non-venomous snake looks a lot like the venomous coral snake, so predators think twice.",
     note: "Native to the Americas; used here as a cover illustration only.",
     lines: [
-      { value: "6", text: "animal groups: mammals, birds, reptiles, amphibians, fish, insects" },
+      { value: "10", text: "groups of life: mammals, birds, reptiles, amphibians, fish, insects, plants, fungi..." },
       { value: "1", text: "distribution map built from field observations on GBIF" },
     ],
-    speciesLine: "species from Vietnam and Southeast Asia",
+    speciesLine: "species from all over the Earth",
   },
   toc: {
     title: "In this issue",
     items: [
-      { title: "Explore species", text: "Search by common name, scientific name or animal group.", href: "/species" },
+      { title: "Explore species", text: "Search by common name, scientific name or group of life.", href: "/species" },
       { title: "Distribution map", text: "Where each species lives, built from thousands of field records.", href: "/map" },
       { title: "Photo identification", text: "Upload a photo and an AI model suggests the species.", href: null },
       { title: "Ask the assistant", text: "Ask questions and get answers with references.", href: null },
@@ -57,7 +57,7 @@ export const en: typeof vi = {
     featuredTitle: "A few residents of Vietnam's forests",
     featuredLink: "See all species",
     statsSpecies: "species in the encyclopedia",
-    statsGroups: "animal groups",
+    statsGroups: "groups of life",
     statsSources: "open data sources: GBIF, iNaturalist, Wikipedia",
     mapTitle: "Where do they live?",
     mapText:
@@ -70,7 +70,12 @@ export const en: typeof vi = {
     searchPlaceholder: "Search by name: bulbul, Pycnonotus, tiger...",
     search: "Search",
     all: "All",
-    count: (n: number) => `${n} species`,
+    count: (n: number, capped = false) =>
+      capped ? `More than ${n.toLocaleString("en-US")} species` : `${n.toLocaleString("en-US")} species`,
+    prev: "← Previous",
+    next: "Next →",
+    page: (p: number) => `Page ${p}`,
+    stub: "Name only",
     empty: "No matching species found.",
     noImage: "No photo yet",
     loadError: "Could not load the species list",
@@ -81,6 +86,11 @@ export const en: typeof vi = {
     readMore: "Read more on Wikipedia (CC BY-SA 4.0)",
     onlyOtherLanguage: "No English description yet; showing the Vietnamese one.",
     noDescription: "No description yet.",
+    enriching:
+      "Gathering the description, photos and conservation status from GBIF, iNaturalist and Wikipedia. This page will update in a few seconds.",
+    enrichedEmpty:
+      "Open sources have no description of this species yet. The page shows its scientific name and classification from the Catalogue of Life.",
+    authorship: "Named by",
     taxonomy: "Taxonomy",
     ranks: {
       kingdom: "Kingdom",
@@ -129,6 +139,10 @@ export const en: typeof vi = {
     Amphibians: "Amphibians",
     Fish: "Fish",
     Insects: "Insects",
+    OtherAnimals: "Other animals",
+    Plants: "Plants",
+    Fungi: "Fungi",
+    Other: "Other life",
   },
   iucn: {
     LC: "Least Concern",
@@ -142,13 +156,13 @@ export const en: typeof vi = {
     NE: "Not Evaluated",
   },
   footer: {
-    tagline: "Biodiversity encyclopedia of Vietnam and Southeast Asia",
+    tagline: "A global biodiversity encyclopedia, in Vietnamese and English",
     about: "Look up, identify and learn about wildlife with open scientific data and artificial intelligence.",
     hotlineTitle: "Seen wildlife being traded or kept illegally?",
     hotlineText: "Report it free of charge to Education for Nature – Vietnam (ENV), Monday to Friday, 8:00 to 17:30.",
     hotlineCta: "Call 1800-1522",
     explore: "Explore",
-    groups: "Animal groups",
+    groups: "Groups of life",
     data: "Open data sources",
     project: "Project",
     sourceCode: "Source code on GitHub",

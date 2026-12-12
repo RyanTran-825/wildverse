@@ -21,7 +21,10 @@ export type SpeciesSummary = {
   scientific_name: string;
   common_name_vi: string | null;
   common_name_en: string | null;
-  animal_group: string;
+  animal_group: string | null;
+  kingdom: string | null;
+  // stub: mới có tên (Catalogue of Life) | enriched: đã tìm, chưa có mô tả | published
+  status: "stub" | "enriched" | "published";
   family: string | null;
   conservation_status: string | null;
   is_cv_supported: boolean;
@@ -32,11 +35,16 @@ export type SpeciesSummary = {
 export type SpeciesList = {
   items: SpeciesSummary[];
   total: number;
+  total_capped: boolean; // true: có nhiều hơn `total` kết quả (backend chỉ đếm tới một ngưỡng)
   limit: number;
   offset: number;
 };
 
+export type SpeciesStats = { total: number; by_group: Record<string, number> };
+
 export type SpeciesDetail = SpeciesSummary & {
+  authorship: string | null;
+  col_id: string | null;
   taxonomy: {
     kingdom: string | null;
     phylum: string | null;
@@ -83,15 +91,26 @@ export function getDbHealth() {
   return getJson<DbHealth>("/health/db");
 }
 
-export function listSpecies(params: { q?: string; group?: string; limit?: number; offset?: number }) {
+export function listSpecies(params: {
+  q?: string;
+  group?: string;
+  kingdom?: string;
+  limit?: number;
+  offset?: number;
+}) {
   const query = new URLSearchParams();
   if (params.q) query.set("q", params.q);
   if (params.group) query.set("group", params.group);
-  query.set("limit", String(params.limit ?? 60));
+  if (params.kingdom) query.set("kingdom", params.kingdom);
+  query.set("limit", String(params.limit ?? 24));
   query.set("offset", String(params.offset ?? 0));
   return getJson<SpeciesList>(`/api/v1/species?${query}`);
 }
 
 export function getSpecies(slug: string) {
   return getJson<SpeciesDetail>(`/api/v1/species/${encodeURIComponent(slug)}`);
+}
+
+export function getSpeciesStats() {
+  return getJson<SpeciesStats>("/api/v1/species/stats");
 }

@@ -26,10 +26,14 @@ export function SpeciesCard({ species, locale, t, featured = false, className = 
             className="object-cover transition duration-500 group-hover:scale-105"
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-forest-400">{t.explore.noImage}</div>
+          // Loài chưa có ảnh (phần lớn trong 2,3 triệu loài): ô màu kiểu bìa sách, ghi tên khoa học
+          <div className="flex h-full flex-col justify-end bg-gradient-to-br from-forest-800 to-forest-950 p-4">
+            <p className="font-display text-lg italic leading-tight text-leaf-200/90">{species.scientific_name}</p>
+            <p className="mt-1 text-[11px] uppercase tracking-wider text-forest-300">{t.explore.noImage}</p>
+          </div>
         )}
         <span className="absolute left-3 top-3 rounded-full bg-forest-950/70 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wider text-leaf-200 backdrop-blur">
-          {t.groups[species.animal_group] ?? species.animal_group}
+          {t.groups[species.animal_group ?? "Other"] ?? species.animal_group}
         </span>
       </div>
       <div className="space-y-1.5 p-4">
@@ -37,7 +41,10 @@ export function SpeciesCard({ species, locale, t, featured = false, className = 
           {name}
         </h3>
         <p className="text-sm italic text-forest-600/80">{species.scientific_name}</p>
-        <div className="pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {species.status === "stub" && (
+            <span className="rounded-full bg-forest-100 px-2.5 py-0.5 text-xs text-forest-600">{t.explore.stub}</span>
+          )}
           <ConservationBadge
             code={species.conservation_status}
             label={species.conservation_status ? t.iucn[species.conservation_status] : undefined}

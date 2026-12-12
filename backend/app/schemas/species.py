@@ -28,7 +28,10 @@ class SpeciesSummary(BaseModel):
     scientific_name: str
     common_name_vi: str | None
     common_name_en: str | None
-    animal_group: str
+    animal_group: str | None
+    kingdom: str | None = None
+    # stub: mới có tên (Catalogue of Life) | enriched: đã tìm, nguồn chưa có mô tả | published
+    status: str = "published"
     family: str | None
     conservation_status: str | None
     is_cv_supported: bool
@@ -39,8 +42,15 @@ class SpeciesSummary(BaseModel):
 class SpeciesList(BaseModel):
     items: list[SpeciesSummary]
     total: int
+    # Hàng triệu loài: chỉ đếm tới một ngưỡng; total_capped = true nghĩa là "nhiều hơn total"
+    total_capped: bool = False
     limit: int
     offset: int
+
+
+class SpeciesStats(BaseModel):
+    total: int
+    by_group: dict[str, int]
 
 
 class NameOut(BaseModel):
@@ -71,6 +81,8 @@ class Taxonomy(BaseModel):
 
 
 class SpeciesDetail(SpeciesSummary):
+    authorship: str | None = None
+    col_id: str | None = None
     taxonomy: Taxonomy
     description_vi: str | None
     description_en: str | None

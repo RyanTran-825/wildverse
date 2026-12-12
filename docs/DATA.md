@@ -72,3 +72,27 @@ Chạy: `python -m app.etl.load_species` (trong thư mục `backend`, đã activ
 - **Không im lặng khi có vấn đề:** tên không khớp, khớp gần đúng (FUZZY), tên đồng nghĩa, thiếu tên tiếng Việt
   đều được liệt kê trong báo cáo cuối lượt chạy.
 - **Trạng thái xuất bản:** loài chỉ là `published` (hiện trên API) khi có ít nhất một đoạn mô tả.
+
+## 4. Tầng tên toàn cầu: Catalogue of Life
+
+Từ v3.0, mọi loài trong [Catalogue of Life](https://www.catalogueoflife.org/) (bản Extended
+Release, khoảng 2,5 triệu loài) đều có một dòng trong bảng `species` với `status = 'stub'`:
+mới có tên khoa học, tác giả, cây phân loại và tên thường tiếng Việt/Anh (nếu COL có). Mô tả,
+ảnh, tình trạng bảo tồn được bổ sung sau, khi trang loài được mở.
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+alembic upgrade head
+python -m app.etl.load_col --download     # tải xr_latest_coldp.zip (~1,2 GB) rồi nạp
+```
+
+- File tải về nằm ở `data/raw/col/` (đã có trong `.gitignore`). Lần sau chạy không cần
+  `--download`; thêm `--force-download` để lấy bản mới.
+- Script đọc thẳng file zip, không giải nén. Chỉ giữ tên được công nhận (accepted,
+  provisionally accepted); bỏ tên đồng nghĩa và loài đã tuyệt chủng (`--include-extinct` để giữ).
+- Khóa là `col_id`: chạy lại không tạo bản trùng. 38 loài nạp trước đó được nối với COL theo tên
+  khoa học, giữ nguyên slug, mô tả và ảnh.
+- Thử trên dữ liệu giả 450.000 loài: 20 giây, bảng `species` khoảng 190 MB. Bản thật cần khoảng
+  1–2 GB trong Postgres cộng 1,2 GB cho file zip.
+- Giấy phép: Catalogue of Life phát hành theo CC BY 4.0, cần ghi nguồn.

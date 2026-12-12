@@ -6,6 +6,7 @@ import { Suspense } from "react";
 
 import { AnnotatedPlate, PlateCredit } from "@/components/annotated-plate";
 import { ConservationBadge } from "@/components/conservation-badge";
+import { EnrichmentWatcher } from "@/components/enrichment-watcher";
 import { SpeciesMapLoader } from "@/components/species-map-loader";
 import { PLATES } from "@/data/plates";
 import { type Dictionary, getDictionary } from "@/i18n/dictionaries";
@@ -63,7 +64,8 @@ async function SpeciesContent({ params }: { params: Params }) {
     <article>
       {/* ---------- Đầu trang: ảnh lớn (hoặc bản vẽ chú thích) + tên ---------- */}
       <header className="relative bg-forest-950 text-white">
-        <div className="relative h-[72svh] min-h-[460px] overflow-hidden">
+        {/* Không có ảnh (loài mới có tên): đầu trang thấp lại, không để khoảng tối trống */}
+        <div className={`relative overflow-hidden ${plate || hero ? "h-[72svh] min-h-[460px]" : "h-[44svh] min-h-[340px]"}`}>
           {plate ? (
             <AnnotatedPlate plate={plate} locale={locale} alt={name} priority showLegendOnMobile={false} className="absolute inset-0" />
           ) : hero ? (
@@ -75,7 +77,7 @@ async function SpeciesContent({ params }: { params: Params }) {
               {t.species.back}
             </Link>
             <p className="mt-4 text-xs font-semibold uppercase tracking-[0.3em] text-leaf-300">
-              {t.groups[s.animal_group] ?? s.animal_group}
+              {t.groups[s.animal_group ?? "Other"] ?? s.animal_group}
             </p>
             <h1 className="mt-2 font-display text-5xl font-semibold leading-tight sm:text-6xl">{name}</h1>
             <p className="mt-1 text-xl italic text-forest-200">{s.scientific_name}</p>
@@ -92,6 +94,7 @@ async function SpeciesContent({ params }: { params: Params }) {
       </header>
 
       <div className="mx-auto max-w-6xl space-y-14 px-6 py-12">
+        {s.status === "stub" && <EnrichmentWatcher message={t.species.enriching} />}
         {plate && <p className="hidden text-sm text-forest-600 md:block">{t.species.plateHint}</p>}
 
         {/* ---------- Mô tả + phân loại ---------- */}
@@ -104,7 +107,9 @@ async function SpeciesContent({ params }: { params: Params }) {
                 {description}
               </p>
             ) : (
-              <p className="text-forest-600">{t.species.noDescription}</p>
+              <p className="text-forest-600">
+                {s.status === "enriched" ? t.species.enrichedEmpty : t.species.noDescription}
+              </p>
             )}
             {wikiUrl && (
               <a href={wikiUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm font-medium text-ember-600 hover:underline">
@@ -219,6 +224,7 @@ function Taxonomy({ s, t }: { s: SpeciesDetail; t: Dictionary }) {
     [r.family, s.taxonomy.family, false],
     [r.genus, s.taxonomy.genus, true],
     [r.species, s.scientific_name, true],
+    [t.species.authorship, s.authorship, false],
   ];
   return (
     <aside className="h-fit rounded-2xl bg-paper-dark p-6">

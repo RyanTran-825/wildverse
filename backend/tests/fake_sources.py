@@ -96,10 +96,26 @@ def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=GBIF_VERNACULAR)
     if "wikidata.org" in url:
         if params.get("action") == "query":
-            return httpx.Response(200, json=WIKIDATA_SEARCH)
+            # Chỉ biết con hổ (theo mã GBIF hoặc tên khoa học); loài khác: không có kết quả
+            search = params.get("srsearch", "")
+            if str(TIGER_KEY) in search or "Panthera tigris" in search:
+                return httpx.Response(200, json=WIKIDATA_SEARCH)
+            return httpx.Response(200, json={"query": {"search": []}})
         return httpx.Response(200, json=WIKIDATA_ENTITY)
+    if url.startswith("https://api.inaturalist.org/v1/taxa?"):
+        if params.get("q") == "Panthera tigris":
+            return httpx.Response(
+                200,
+                json={"results": [{"id": 41945, "name": "Panthera tigris altaica"},
+                                  {"id": 41944, "name": "Panthera tigris"}]},
+            )
+        return httpx.Response(200, json={"results": []})
     if "api.inaturalist.org/v1/taxa/41944" in url:
         return httpx.Response(200, json=INAT_TAXON)
+    if "wikipedia.org" in url and not any(
+        t in request.url.path for t in ("H%E1%BB%95", "Hổ", "Tiger", "Panthera")
+    ):
+        return httpx.Response(404)
     if "vi.wikipedia.org" in url:
         return httpx.Response(200, json=summary("vi", "Hổ là loài thú lớn nhất họ Mèo."))
     if "en.wikipedia.org" in url:

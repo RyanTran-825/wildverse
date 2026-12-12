@@ -29,11 +29,14 @@ class GbifTaxon:
     iucn_code: str | None = None
 
 
-def gbif_match(client: CachedClient, scientific_name: str) -> GbifTaxon | None:
-    data = client.get_json(
-        f"{GBIF_API}/v2/species/match",
-        {"scientificName": scientific_name, "kingdom": "Animalia"},
-    )
+def gbif_match(
+    client: CachedClient, scientific_name: str, kingdom: str | None = "Animalia"
+) -> GbifTaxon | None:
+    """Khớp tên với GBIF. kingdom giúp tránh nhầm khi động vật và thực vật trùng tên."""
+    params = {"scientificName": scientific_name}
+    if kingdom:
+        params["kingdom"] = kingdom
+    data = client.get_json(f"{GBIF_API}/v2/species/match", params)
     if not data or "usage" not in data:
         return None
     usage = data["usage"]
@@ -150,7 +153,7 @@ def _wikidata_entity(client: CachedClient, qid: str) -> WikidataEntity:
 
 
 def wikidata_lookup(
-    client: CachedClient, gbif_key: int, scientific_name: str
+    client: CachedClient, gbif_key: int | None, scientific_name: str
 ) -> WikidataEntity | None:
     """Tìm bản ghi Wikidata của loài.
 
@@ -158,7 +161,11 @@ def wikidata_lookup(
     2. Nếu không thấy, hoặc bản ghi tìm được không có bài Wikipedia nào (thường là bản ghi phụ),
        tìm theo tên khoa học (thuộc tính P225 "taxon name").
     """
-    candidates = _wikidata_search(client, f"haswbstatement:{WIKIDATA_GBIF_PROPERTY}={gbif_key}")
+    candidates = (
+        _wikidata_search(client, f"haswbstatement:{WIKIDATA_GBIF_PROPERTY}={gbif_key}")
+        if gbif_key
+        else []
+    )
     first: WikidataEntity | None = None
     for qid in candidates[:3]:
         entity = _wikidata_entity(client, qid)
@@ -259,3 +266,15 @@ def inat_taxon_photos(client: CachedClient, taxon_id: int, limit: int = 6) -> li
         if len(photos) >= limit:
             break
     return photos
+
+
+def inat_taxon_lookup(client: CachedClient, scientific_name: str) -> int | None:
+    """Tìm mã loài trên iNaturalist theo tên khoa học (chỉ nhận khi tên khớp chính xác)."""
+    data = client.get_json(
+        f"{INAT_API}/taxa",
+        {"q": scientific_name, "rank": "species", "is_active": "true", "per_page": 10},
+    )
+    for taxon in (data or {}).get("results", []):
+        if (taxon.get("name") or "").casefold() == scientific_name.casefold():
+            return int(taxon["id"])
+    return None

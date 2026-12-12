@@ -1,6 +1,7 @@
 """Các bảng về loài.
 
-species                   1 dòng / loài: phân loại học, mô tả, trạng thái xuất bản
+species                   1 dòng / loài: phân loại học, mô tả, trạng thái
+                          (stub = mới có tên từ Catalogue of Life, published = đã có nội dung)
 species_names             nhiều tên / loài: tên thường (vi, en) và tên khoa học đồng nghĩa
 conservation_assessments  tình trạng bảo tồn, kèm nguồn và thời điểm lấy
 data_sources              mỗi URL nguồn đã dùng, kèm giấy phép và cách ghi công
@@ -20,6 +21,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -29,14 +31,20 @@ from app.models.base import Base, Timestamps, UUIDPrimaryKey
 class Species(UUIDPrimaryKey, Timestamps, Base):
     __tablename__ = "species"
 
-    slug: Mapped[str] = mapped_column(String(120), unique=True)
-    scientific_name: Mapped[str] = mapped_column(String(200), unique=True)
-    # Khóa ngoài tới hệ thống khác: dùng để upsert, chạy pipeline lại không tạo bản trùng
-    gbif_taxon_key: Mapped[int | None] = mapped_column(Integer, unique=True)
+    slug: Mapped[str] = mapped_column(String(255), unique=True)
+    # Không unique: hai giới khác nhau có thể trùng tên (vd. một chi động vật và một chi thực vật)
+    scientific_name: Mapped[str] = mapped_column(String(300), index=True)
+    authorship: Mapped[str | None] = mapped_column(String(300))
+    rank: Mapped[str] = mapped_column(String(30), default="species", server_default="species")
+    # Khóa ngoài tới hệ thống khác: dùng để upsert, chạy pipeline lại không tạo bản trùng.
+    # col_id = mã loài trong Catalogue of Life, khóa chính của tầng tên toàn cầu.
+    col_id: Mapped[str | None] = mapped_column(String(32), unique=True)
+    gbif_taxon_key: Mapped[int | None] = mapped_column(Integer, unique=True)  # mã GBIF kiểu cũ
     inat_taxon_id: Mapped[int | None] = mapped_column(Integer)
     wikidata_id: Mapped[str | None] = mapped_column(String(20))
 
-    animal_group: Mapped[str] = mapped_column(String(40))  # Birds, Mammals, ...
+    # Nhóm hiển thị: Mammals, Birds, ..., Plants, Fungi, Other (xem GROUP_SQL trong load_col.py)
+    animal_group: Mapped[str | None] = mapped_column(String(40), index=True)
     kingdom: Mapped[str | None] = mapped_column(String(80))
     phylum: Mapped[str | None] = mapped_column(String(80))
     class_name: Mapped[str | None] = mapped_column(String(80))  # "class" là từ khóa Python
@@ -50,7 +58,8 @@ class Species(UUIDPrimaryKey, Timestamps, Base):
     wikipedia_url_vi: Mapped[str | None] = mapped_column(String(500))
 
     is_cv_supported: Mapped[bool] = mapped_column(Boolean, default=False)
-    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft | published
+    # stub (chỉ có tên) | published (đã có mô tả) | draft
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
 
     names: Mapped[list["SpeciesName"]] = relationship(
         back_populates="species", cascade="all, delete-orphan", order_by="SpeciesName.language"
@@ -66,6 +75,9 @@ class Species(UUIDPrimaryKey, Timestamps, Base):
     )
 
     __table_args__ = (
+        # Thứ tự mặc định của danh sách: loài đã có nội dung trước, rồi theo tên.
+        # Có index này, lấy 24 dòng đầu trong 2,3 triệu loài không phải sắp xếp lại cả bảng.
+        Index("ix_species_listing", text("(status <> 'published')"), "scientific_name"),
         # Index trigram: tìm "tigr" vẫn ra "Panthera tigris" (cần extension pg_trgm)
         Index(
             "ix_species_scientific_name_trgm",
@@ -80,11 +92,11 @@ class SpeciesName(UUIDPrimaryKey, Base):
     __tablename__ = "species_names"
 
     species_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("species.id", ondelete="CASCADE"))
-    name: Mapped[str] = mapped_column(String(200))
+    name: Mapped[str] = mapped_column(String(300))
     language: Mapped[str] = mapped_column(String(10))  # vi | en | la (tên khoa học)
     is_preferred: Mapped[bool] = mapped_column(Boolean, default=False)
     is_synonym: Mapped[bool] = mapped_column(Boolean, default=False)
-    source: Mapped[str] = mapped_column(String(40))  # GBIF | Wikidata | iNaturalist
+    source: Mapped[str] = mapped_column(String(40))  # GBIF | Wikidata | iNaturalist | COL
 
     species: Mapped[Species] = relationship(back_populates="names")
 

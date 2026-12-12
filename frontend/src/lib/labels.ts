@@ -1,7 +1,18 @@
 // Tiện ích hiển thị dữ liệu loài theo ngôn ngữ đang chọn.
 import type { SpeciesSummary } from "@/lib/api";
 
-export const GROUP_KEYS = ["Mammals", "Birds", "Reptiles", "Amphibians", "Fish", "Insects"] as const;
+export const GROUP_KEYS = [
+  "Mammals",
+  "Birds",
+  "Reptiles",
+  "Amphibians",
+  "Fish",
+  "Insects",
+  "OtherAnimals",
+  "Plants",
+  "Fungi",
+  "Other",
+] as const;
 
 export const IUCN_STYLES: Record<string, string> = {
   LC: "bg-leaf-200 text-forest-900",

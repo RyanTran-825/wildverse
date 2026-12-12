@@ -88,18 +88,70 @@ export function FeaturedTreeShowcase({ items, locale, groups, iucn, noImageLabel
           width={1013}
           height={1800}
           sizes="(min-width: 1280px) 560px, (min-width: 1024px) 500px, 380px"
-          className="h-auto w-[340px] max-w-none select-none opacity-20 drop-shadow-[0_18px_24px_rgba(7,23,16,0.12)] sm:w-[420px] lg:w-[500px] lg:opacity-100 xl:w-[560px]"
+          // Gốc cây cắm xuống dưới mặt đất một đoạn và mờ dần ở mép dưới, nên không còn vết cắt ngang
+          className="h-auto w-[340px] max-w-none translate-y-10 select-none opacity-20 drop-shadow-[0_18px_24px_rgba(7,23,16,0.12)] [mask-image:linear-gradient(to_bottom,black_86%,transparent_99%)] sm:w-[420px] lg:w-[500px] lg:opacity-100 xl:w-[560px]"
         />
       </div>
 
+      {/* Mặt đất: gò đất thoai thoải phủ lên gốc cây, cùng màu với khu bản đồ bên dưới
+          (paper-dark) để hai phần liền mạch. Trải hết bề ngang màn hình. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0 left-1/2 z-10 h-24 w-screen -translate-x-1/2 sm:h-28 lg:h-32"
+      >
+        <svg viewBox="0 0 1440 140" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
+          {/* Lớp đất phía sau, nhạt hơn, tạo chiều sâu */}
+          <path d="M0 140V92C200 86 420 64 620 50C680 46 760 46 820 50C1020 64 1240 86 1440 92V140Z" fill="#f2ecdd" />
+          {/* Lớp đất phía trước, trùng màu nền khu bên dưới */}
+          <path d="M0 140V110C280 104 500 82 650 62C695 56 745 56 790 62C940 82 1160 104 1440 110V140Z" fill="#ede6d3" />
+          {/* Đường đi của đàn kiến: nét đứt chạy đúng theo mép gò đất, tức đường viền giữa
+              khu cây và khu bản đồ. non-scaling-stroke giữ nét mảnh, đều dù SVG bị kéo giãn. */}
+          <path
+            id="ant-trail"
+            d="M0 110C280 104 500 82 650 62C695 56 745 56 790 62C940 82 1160 104 1440 110"
+            fill="none"
+            stroke="#2f6b4a"
+            strokeOpacity="0.5"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeDasharray="2 7"
+            vectorEffect="non-scaling-stroke"
+          />
+          {/* Kiến bò dọc mép đất (rotate="auto": quay đầu theo hướng đi).
+              Chỉ hiện từ màn hình lớn (SVG co giãn ít nên kiến không bị méo) và ẩn khi người dùng
+              bật "giảm chuyển động". begin âm: kiến rải đều trên đường ngay khi mở trang. */}
+          <g className="hidden motion-reduce:hidden lg:inline" fill="#0d2619" fillOpacity="0.75">
+            {[0, 6, 12, 18, 24, 30].map((delay) => (
+              <g key={delay}>
+                <g transform="translate(0 -1.8) scale(1.5)">
+                  <ellipse cx="-3.4" cy="0" rx="2.3" ry="1.6" />
+                  <circle cx="0" cy="0" r="1.1" />
+                  <circle cx="2.5" cy="0" r="1.3" />
+                  <path
+                    d="M-1 -1.2l-1.2 -2M0 -1.2v-2.2M1 -1.2l1.2 -2M-1 1.2l-1.2 2M0 1.2v2.2M1 1.2l1.2 2"
+                    stroke="#0d2619"
+                    strokeOpacity="0.75"
+                    strokeWidth="0.5"
+                    fill="none"
+                  />
+                </g>
+                <animateMotion dur="36s" begin={`-${delay}s`} repeatCount="indefinite" rotate="auto">
+                  <mpath href="#ant-trail" />
+                </animateMotion>
+              </g>
+            ))}
+          </g>
+        </svg>
+      </div>
+
       {/* Danh sách 6 thẻ hình tròn + chữ kế bên, trải đều từ ngọn xuống gốc vừa khít chiều dài cây */}
-      <div className="relative z-20 flex flex-col gap-7 pb-14 lg:min-h-[900px] lg:justify-between lg:gap-0 lg:pb-12 lg:pt-8 xl:min-h-[1000px]">
+      <div className="relative z-20 flex flex-col gap-7 pb-28 lg:min-h-[900px] lg:justify-between lg:gap-0 lg:pb-32 lg:pt-8 xl:min-h-[1000px]">
         {ordered.map((species, index) => {
           const isLeft = index % 2 === 0;
           const isVisible = !!revealed[species.slug];
           const image = species.primary_image;
           const name = displayName(species, locale);
-          const groupLabel = groups[species.animal_group] ?? species.animal_group;
+          const groupLabel = groups[species.animal_group ?? "Other"] ?? species.animal_group;
           const iucnLabel = species.conservation_status ? iucn[species.conservation_status] : undefined;
 
           return (
