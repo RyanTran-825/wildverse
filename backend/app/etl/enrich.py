@@ -458,6 +458,20 @@ def run_enrichment(
     finally:
         with _state_lock:
             _pending.discard(species_id)
+            translate_next = species_id in _translate_after_enrich
+            _translate_after_enrich.discard(species_id)
+    if translate_next:
+        _start_translation_if_needed(species_id, session_factory)
+
+
+def _start_translation_if_needed(
+    species_id: uuid.UUID, session_factory: Callable[[], Session]
+) -> None:
+    with session_factory() as db:
+        species = db.get(Species, species_id)
+        wanted = species is not None and needs_translation(species)
+    if wanted and schedule_translation(species_id):
+        submit_translation(species_id, session_factory)
 
 
 # ---------------------------------------------------------------- dịch sang tiếng Việt (AI)
@@ -472,6 +486,15 @@ _translate_executor = ThreadPoolExecutor(TRANSLATE_WORKERS, thread_name_prefix="
 _translating: set[uuid.UUID] = set()
 _translate_failed_at: dict[uuid.UUID, float] = {}
 _translate_budget: dict[str, int] = {}  # ngày (YYYY-MM-DD) -> số bài đã dịch
+# Loài được mở ở trang tiếng Việt khi còn đang lấy nội dung: dịch ngay khi lấy xong,
+# không đợi trang hỏi lại
+_translate_after_enrich: set[uuid.UUID] = set()
+
+
+def request_translation_after_enrichment(species_id: uuid.UUID) -> None:
+    if translation_enabled():
+        with _state_lock:
+            _translate_after_enrich.add(species_id)
 
 
 def _content_length(article: list | None, description: str | None) -> int:
@@ -482,7 +505,8 @@ def _content_length(article: list | None, description: str | None) -> int:
 
 def needs_translation(species: Species) -> bool:
     """Có bài tiếng Anh đủ dài, chưa có bản dịch, và nội dung tiếng Việt thiếu hoặc quá ngắn."""
-    if not translation_enabled() or species.article_vi_ai or species.description_vi_ai:
+    # translated_at chỉ có khi dịch XONG; đang có bản dịch một phần (phần đầu) thì vẫn cần dịch
+    if not translation_enabled() or species.translated_at:
         return False
     en = _content_length(species.article_en, species.description_en)
     vi = _content_length(species.article_vi, species.description_vi)
@@ -528,6 +552,14 @@ def run_translation(
                 return
             call, model = caller or default_caller()
             started = time.monotonic()
+
+            def show_first_part(description: str | None, sections: list[dict]) -> None:
+                species.article_vi_ai = sections  # chưa đặt translated_at: vẫn đang dịch
+                species.description_vi_ai = description
+                species.translation_model = model
+                db.commit()
+                log.info("Đã có phần đầu bản dịch %s", species.scientific_name)
+
             result = translate_article(
                 call,
                 model,
@@ -535,6 +567,7 @@ def run_translation(
                 [n.name for n in species.names if n.language == "vi"],
                 species.description_en,
                 species.article_en,
+                on_first=show_first_part,
             )
             species.article_vi_ai = result.sections
             species.description_vi_ai = result.description

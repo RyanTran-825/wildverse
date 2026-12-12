@@ -261,6 +261,8 @@ def get_species(
 
     # Loài chỉ có tên (hoặc chưa có toàn văn Wikipedia): lấy nội dung sau khi đã trả response
     pending = enrich.needs_work(species)
+    if pending and lang == "vi":
+        enrich.request_translation_after_enrichment(species.id)  # dịch ngay khi lấy xong nội dung
     if pending and enrich.schedule(species.id):
         background.add_task(runner, species.id)
     # Trang tiếng Việt mà loài thiếu bài tiếng Việt: dịch bài tiếng Anh (sau khi đã có bài đó)

@@ -99,6 +99,7 @@ export const en: typeof vi = {
     stalled: "This is taking longer than usual (a data source or the translation service is slow).",
     retry: "Check again",
     translating: "Translating this article into Vietnamese…",
+    translatingRest: "Translating the rest of the article…",
     noDescription: "No description yet.",
     enriching:
       "Gathering the description, photos and conservation status from GBIF, iNaturalist and Wikipedia. This page will update in a few seconds.",

@@ -22,7 +22,13 @@ class Settings(BaseSettings):
     # translate_provider: auto (Gemini nếu có key, không thì Claude) | gemini | claude
     translate_provider: str = "auto"
     gemini_api_key: str | None = None  # gói miễn phí của Google AI Studio
-    gemini_model: str = "gemini-3.8-flash"
+    # Đo trên máy thật (gói miễn phí): 3.5 Flash-Lite dịch 4.556 ký tự trong 4,6 giây, chất lượng
+    # tốt; 3.8 Flash mất ~60 giây cho 2.575 ký tự (vì "suy nghĩ" ở mức medium trước khi viết).
+    gemini_model: str = "gemini-3.5-flash-lite"
+    # Mức "suy nghĩ" của Gemini (3.8 Flash: low | medium | high; Flash-Lite còn có minimal).
+    # Để trống: theo mặc định của model (3.8 Flash: medium). Thử "low" làm bản dịch kém hơn
+    # (bỏ sót tiêu đề mục) mà không nhanh hơn rõ rệt, nên mặc định giữ nguyên của model.
+    gemini_thinking: str | None = None
     anthropic_api_key: str | None = None  # Claude, tính phí theo lượng chữ
     claude_model: str = "claude-sonnet-5-5"
     # Giới hạn số bài dịch mỗi ngày (mỗi lần khởi động lại backend thì đếm lại), tránh tốn phí

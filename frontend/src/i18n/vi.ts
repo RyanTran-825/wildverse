@@ -97,7 +97,8 @@ export const vi = {
     aiOriginal: "Đọc bản gốc tiếng Anh",
     stalled: "Việc này đang lâu hơn bình thường (nguồn dữ liệu hoặc dịch vụ dịch đang chậm).",
     retry: "Kiểm tra lại",
-    translating: "Đang dịch bài viết sang tiếng Việt bằng AI. Trang sẽ tự cập nhật khi xong (thường dưới một phút).",
+    translating: "Đang dịch bài viết sang tiếng Việt bằng AI. Phần mở đầu sẽ hiện trước, trang tự cập nhật.",
+    translatingRest: "Đang dịch các phần còn lại của bài. Trang sẽ tự cập nhật khi xong.",
     noDescription: "Chưa có mô tả.",
     enriching:
       "Đang tổng hợp mô tả, ảnh và tình trạng bảo tồn từ GBIF, iNaturalist và Wikipedia. Trang sẽ tự cập nhật sau vài giây.",

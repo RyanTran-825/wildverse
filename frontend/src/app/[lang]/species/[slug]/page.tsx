@@ -21,7 +21,7 @@ type Locale = "vi" | "en";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/species/[slug]">): Promise<Metadata> {
   const [{ locale, t }, { slug }] = await Promise.all([getDictionary(), params]);
-  const result = await getSpecies(slug);
+  const result = await getSpecies(slug, locale);
   if (!result.ok) return { title: `${t.species.notFoundTitle} · WILDVERSE` };
   const s = result.data;
   const description = locale === "vi" ? (s.description_vi ?? s.description_en) : (s.description_en ?? s.description_vi);
@@ -124,7 +124,7 @@ async function SpeciesContent({ params }: { params: Params }) {
           locale === "vi" && (
             <EnrichmentWatcher
               key="translation"
-              message={t.species.translating}
+              message={s.article_vi_ai || s.description_vi_ai ? t.species.translatingRest : t.species.translating}
               stalledMessage={t.species.stalled}
               retryLabel={t.species.retry}
             />

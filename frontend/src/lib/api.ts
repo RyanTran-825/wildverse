@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 // Hàm gọi backend FastAPI. Chỉ dùng trong Server Component (đọc API_URL từ server).
 
 const API_URL = process.env.API_URL ?? "http://localhost:8000";
@@ -124,10 +126,12 @@ export function listSpecies(params: {
 }
 
 // lang: ngôn ngữ trang đang xem. Trang tiếng Việt của loài thiếu bài tiếng Việt thì backend dịch.
-export function getSpecies(slug: string, lang?: "vi" | "en") {
+// cache(): trong cùng một lần dựng trang, tiêu đề trang (generateMetadata) và nội dung gọi
+// cùng tham số thì chỉ gọi backend một lần.
+export const getSpecies = cache((slug: string, lang?: "vi" | "en") => {
   const query = lang ? `?lang=${lang}` : "";
   return getJson<SpeciesDetail>(`/api/v1/species/${encodeURIComponent(slug)}${query}`);
-}
+});
 
 export function getSpeciesStats() {
   return getJson<SpeciesStats>("/api/v1/species/stats");
