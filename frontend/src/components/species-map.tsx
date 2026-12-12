@@ -207,6 +207,8 @@ export default function SpeciesMap({ gbifTaxonKey, locale, labels, height = "520
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const [theme, setTheme] = useState<Theme>("natural");
+  // Style đang áp dụng (theo nền/ngôn ngữ/loài): chỉ nạp lại khi thật sự đổi
+  const applied = useRef(`natural|${locale}|${gbifTaxonKey}`);
 
   // Tạo bản đồ một lần
   useEffect(() => {
@@ -251,9 +253,14 @@ export default function SpeciesMap({ gbifTaxonKey, locale, labels, height = "520
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ tạo một lần; đổi loài/ngôn ngữ/nền xử lý bên dưới
   }, []);
 
-  // Đổi loài, ngôn ngữ hoặc nền -> nạp lại style (MapLibre chỉ cập nhật phần khác biệt)
+  // Đổi loài, ngôn ngữ hoặc nền -> nạp lại style (MapLibre chỉ cập nhật phần khác biệt).
+  // Bỏ qua lần chạy đầu: style ban đầu đã truyền lúc tạo bản đồ và có thể còn đang tải,
+  // gọi setStyle lúc đó khiến MapLibre phải dựng lại toàn bộ style.
   useEffect(() => {
-    map.current?.setStyle(buildStyle(theme, locale, gbifTaxonKey));
+    const key = `${theme}|${locale}|${gbifTaxonKey}`;
+    if (!map.current || applied.current === key) return;
+    applied.current = key;
+    map.current.setStyle(buildStyle(theme, locale, gbifTaxonKey));
   }, [theme, locale, gbifTaxonKey]);
 
   return (

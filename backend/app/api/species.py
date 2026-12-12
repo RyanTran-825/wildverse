@@ -87,6 +87,10 @@ def list_species(
     ] = None,
     group: Annotated[str | None, Query(description="Mammals, Birds, Plants, Fungi, ...")] = None,
     kingdom: Annotated[str | None, Query(description="Animalia, Plantae, Fungi, ...")] = None,
+    slugs: Annotated[
+        str | None,
+        Query(max_length=1000, description="Chỉ lấy các loài này: slug cách nhau bởi dấu phẩy"),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 24,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
 ) -> SpeciesList:
@@ -95,6 +99,10 @@ def list_species(
         stmt = stmt.where(Species.animal_group == group)
     if kingdom:
         stmt = stmt.where(Species.kingdom == kingdom)
+    if slugs:
+        # Danh sách chọn sẵn (vd. 6 loài trên cây ở trang chủ), không phụ thuộc thứ tự mặc định
+        wanted = [s.strip() for s in slugs.split(",") if s.strip()][:100]
+        stmt = stmt.where(Species.slug.in_(wanted))
 
     order_by = [NOT_PUBLISHED_FIRST, Species.scientific_name]
     query = (q or "").strip()

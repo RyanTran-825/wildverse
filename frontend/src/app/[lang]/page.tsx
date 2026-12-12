@@ -9,6 +9,7 @@ import { SpeciesMapLoader } from "@/components/species-map-loader";
 import { COVER_PLATE, PLATES } from "@/data/plates";
 import { getDictionary } from "@/i18n/dictionaries";
 import { getSpecies, getSpeciesStats, listSpecies } from "@/lib/api";
+import { TREE_ORDER } from "@/lib/featured";
 import { displayName } from "@/lib/labels";
 
 // Bố cục kiểu tạp chí: trang bìa (chữ một bên, ảnh một bên) -> mục lục -> bài chân dung loài
@@ -248,12 +249,18 @@ async function FeatureStory() {
 }
 
 async function Featured() {
-  const [{ locale, t }, result] = await Promise.all([getDictionary(), listSpecies({ limit: 100 })]);
+  // Hỏi thẳng 6 loài của cây (danh sách mặc định xếp theo vần nên có thể không chứa chúng),
+  // kèm một danh sách dự phòng để lấp chỗ nếu loài nào chưa có trong database
+  const [{ locale, t }, result, spare] = await Promise.all([
+    getDictionary(),
+    listSpecies({ slugs: TREE_ORDER, limit: TREE_ORDER.length }),
+    listSpecies({ limit: 48 }),
+  ]);
   if (!result.ok) return <p className="text-ember-600">{result.error}</p>;
   // Cây ở giữa, 6 loài xếp xen kẽ trái - phải từ ngọn xuống gốc (xem featured-tree-showcase.tsx)
   return (
     <FeaturedTreeShowcase
-      items={result.data.items}
+      items={[...result.data.items, ...(spare.ok ? spare.data.items : [])]}
       locale={locale}
       groups={t.groups}
       iucn={t.iucn}

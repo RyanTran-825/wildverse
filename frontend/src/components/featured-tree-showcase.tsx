@@ -6,17 +6,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { ConservationBadge } from "@/components/conservation-badge";
 import type { SpeciesSummary } from "@/lib/api";
+import { TREE_ORDER } from "@/lib/featured";
 import { displayName } from "@/lib/labels";
 
-// Chọn 6 loài tiêu biểu đại diện các tầng rừng (3 trái - 3 phải) để khớp trọn chiều dài tự nhiên của cây
-const TREE_ORDER = [
-  "pycnonotus-jocosus", // 0 - Trái (tán cao · Chim)
-  "papilio-memnon", // 1 - Phải (cành trên · Côn trùng)
-  "gekko-gecko", // 2 - Trái (thân giữa · Bò sát)
-  "elephas-maximus", // 3 - Phải (tầng dưới · Thú)
-  "panthera-tigris", // 4 - Trái (gốc rừng · Thú)
-  "kaloula-pulchra", // 5 - Phải (sát rễ · Lưỡng cư)
-];
 const MAX_TREE_ITEMS = 6;
 
 type Props = {
@@ -43,9 +35,10 @@ export function FeaturedTreeShowcase({ items, locale, groups, iucn, noImageLabel
       used.add(slug);
     }
   }
+  // Thiếu loài nào trong TREE_ORDER thì lấp bằng loài khác, nhưng chỉ loài đã có ảnh
   for (const item of items) {
     if (ordered.length >= MAX_TREE_ITEMS) break;
-    if (!used.has(item.slug)) ordered.push(item);
+    if (!used.has(item.slug) && item.primary_image) ordered.push(item);
   }
 
   // Hiệu ứng xuất hiện mượt khi cuộn tới từng loài (trái trượt từ trái, phải trượt từ phải)

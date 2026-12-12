@@ -99,6 +99,7 @@ export function listSpecies(params: {
   q?: string;
   group?: string;
   kingdom?: string;
+  slugs?: string[];
   limit?: number;
   offset?: number;
 }) {
@@ -106,6 +107,7 @@ export function listSpecies(params: {
   if (params.q) query.set("q", params.q);
   if (params.group) query.set("group", params.group);
   if (params.kingdom) query.set("kingdom", params.kingdom);
+  if (params.slugs?.length) query.set("slugs", params.slugs.join(","));
   query.set("limit", String(params.limit ?? 24));
   query.set("offset", String(params.offset ?? 0));
   return getJson<SpeciesList>(`/api/v1/species?${query}`);

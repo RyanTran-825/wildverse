@@ -87,6 +87,14 @@ def test_search_finds_vietnamese_name_of_stub(api_client, world):
     assert body["items"][0]["common_name_vi"] == "Hồng Trung Quốc"
 
 
+def test_list_by_slugs(api_client, world):
+    body = api_client.get(
+        "/api/v1/species", params={"slugs": "rosa-chinensis, panthera-tigris,khong-co"}
+    ).json()
+    assert body["total"] == 2
+    assert {i["slug"] for i in body["items"]} == {"rosa-chinensis", "panthera-tigris"}
+
+
 def test_count_is_capped(api_client, world, monkeypatch):
     monkeypatch.setattr(species_api, "COUNT_CAP", 2)
     body = api_client.get("/api/v1/species").json()
