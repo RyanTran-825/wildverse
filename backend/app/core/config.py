@@ -18,6 +18,16 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://wildverse:wildverse@localhost:5434/wildverse"
     cors_origins: str = "http://localhost:3000"
 
+    # Dịch bài sang tiếng Việt bằng AI. Không có key nào: tắt tính năng dịch (trang hiện bản gốc).
+    # translate_provider: auto (Gemini nếu có key, không thì Claude) | gemini | claude
+    translate_provider: str = "auto"
+    gemini_api_key: str | None = None  # gói miễn phí của Google AI Studio
+    gemini_model: str = "gemini-3.8-flash"
+    anthropic_api_key: str | None = None  # Claude, tính phí theo lượng chữ
+    claude_model: str = "claude-sonnet-5-5"
+    # Giới hạn số bài dịch mỗi ngày (mỗi lần khởi động lại backend thì đếm lại), tránh tốn phí
+    translate_daily_limit: int = 100
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

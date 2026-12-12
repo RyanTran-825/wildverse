@@ -43,7 +43,7 @@ export default function SpeciesPage(props: PageProps<"/[lang]/species/[slug]">) 
 
 async function SpeciesContent({ params }: { params: Params }) {
   const [{ locale, t }, { slug }] = await Promise.all([getDictionary(), params]);
-  const result = await getSpecies(slug);
+  const result = await getSpecies(slug, locale);
   if (!result.ok) {
     if (result.status === 404) notFound();
     return <p className="mx-auto mt-32 max-w-5xl px-6 text-ember-600">{result.error}</p>;
@@ -73,6 +73,10 @@ async function SpeciesContent({ params }: { params: Params }) {
     own && otherArticle && articleLength(otherArticle) > 3 * Math.max(articleLength(ownArticle), (description ?? "").length, 1)
       ? otherArticle
       : null;
+  // Trang tiếng Việt thiếu bài (hoặc bài quá ngắn) mà đã có bản dịch AI: hiện bản dịch, ghi rõ nguồn
+  const aiArticle = locale === "vi" ? s.article_vi_ai : null;
+  const aiDescription = locale === "vi" ? s.description_vi_ai : null;
+  const useAi = Boolean(aiArticle || aiDescription) && (!own || Boolean(extra));
 
   return (
     <article>
@@ -108,8 +112,10 @@ async function SpeciesContent({ params }: { params: Params }) {
       </header>
 
       <div className="mx-auto max-w-6xl space-y-14 px-6 py-12">
-        {s.article_pending && (
+        {s.article_pending ? (
           <EnrichmentWatcher message={s.status === "stub" ? t.species.enriching : t.species.articleLoading} />
+        ) : (
+          s.translation_pending && locale === "vi" && <EnrichmentWatcher message={t.species.translating} maxTries={60} />
         )}
         {plate && <p className="hidden text-sm text-forest-600 md:block">{t.species.plateHint}</p>}
 
@@ -117,40 +123,65 @@ async function SpeciesContent({ params }: { params: Params }) {
         <section className="grid gap-10 md:grid-cols-3">
           <div className="md:col-span-2">
             <h2 className="mb-3 font-display text-3xl font-semibold text-forest-900">{t.species.overview}</h2>
-            {!own && other && <p className="mb-3 rounded-lg bg-ember-300/20 px-3 py-2 text-sm text-forest-800">{t.species.onlyOtherLanguage}</p>}
-            {article ? (
-              <WikiArticle sections={article} lang={descLang} contentsLabel={t.species.contents} />
-            ) : description ? (
-              <p lang={descLang} className="whitespace-pre-line text-lg leading-relaxed text-forest-800">
-                {description}
-              </p>
+            {useAi ? (
+              <>
+                <p className="mb-4 rounded-lg bg-leaf-100 px-3 py-2 text-sm text-forest-800">
+                  {t.species.aiTranslated(s.translation_model ?? "AI")}
+                  {s.wikipedia_url_en && (
+                    <>
+                      {" "}
+                      <a href={s.wikipedia_url_en} target="_blank" rel="noreferrer" className="font-medium text-ember-600 hover:underline">
+                        {t.species.aiOriginal} ↗
+                      </a>
+                    </>
+                  )}
+                </p>
+                {aiArticle ? (
+                  <WikiArticle sections={aiArticle} lang="vi" contentsLabel={t.species.contents} />
+                ) : (
+                  <p lang="vi" className="whitespace-pre-line text-lg leading-relaxed text-forest-800">
+                    {aiDescription}
+                  </p>
+                )}
+              </>
             ) : (
-              <p className="text-forest-600">
-                {s.status === "enriched" ? t.species.enrichedEmpty : t.species.noDescription}
-              </p>
-            )}
-            {wikiUrl && (
-              <a href={wikiUrl} target="_blank" rel="noreferrer" className="mt-4 inline-block text-sm font-medium text-ember-600 hover:underline">
-                {t.species.readMore} ↗
-              </a>
-            )}
-            {extra && (
-              <details className="mt-8 rounded-xl border border-forest-900/10 bg-white/60 p-5">
-                <summary className="cursor-pointer font-medium text-forest-800">{t.species.moreInOther}</summary>
-                <div className="mt-4">
-                  <WikiArticle sections={extra} lang={otherLang} contentsLabel={t.species.contents} />
-                </div>
-                {s[`wikipedia_url_${otherLang}`] && (
-                  <a
-                    href={s[`wikipedia_url_${otherLang}`] ?? undefined}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-4 inline-block text-sm font-medium text-ember-600 hover:underline"
-                  >
+              <>
+                {!own && other && <p className="mb-3 rounded-lg bg-ember-300/20 px-3 py-2 text-sm text-forest-800">{t.species.onlyOtherLanguage}</p>}
+                {article ? (
+                  <WikiArticle sections={article} lang={descLang} contentsLabel={t.species.contents} />
+                ) : description ? (
+                  <p lang={descLang} className="whitespace-pre-line text-lg leading-relaxed text-forest-800">
+                    {description}
+                  </p>
+                ) : (
+                  <p className="text-forest-600">
+                    {s.status === "enriched" ? t.species.enrichedEmpty : t.species.noDescription}
+                  </p>
+                )}
+                {wikiUrl && (
+                  <a href={wikiUrl} target="_blank" rel="noreferrer" className="mt-4 inline-block text-sm font-medium text-ember-600 hover:underline">
                     {t.species.readMore} ↗
                   </a>
                 )}
-              </details>
+                {extra && (
+                  <details className="mt-8 rounded-xl border border-forest-900/10 bg-white/60 p-5">
+                    <summary className="cursor-pointer font-medium text-forest-800">{t.species.moreInOther}</summary>
+                    <div className="mt-4">
+                      <WikiArticle sections={extra} lang={otherLang} contentsLabel={t.species.contents} />
+                    </div>
+                    {s[`wikipedia_url_${otherLang}`] && (
+                      <a
+                        href={s[`wikipedia_url_${otherLang}`] ?? undefined}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-4 inline-block text-sm font-medium text-ember-600 hover:underline"
+                      >
+                        {t.species.readMore} ↗
+                      </a>
+                    )}
+                  </details>
+                )}
+              </>
             )}
             {otherNames.length > 0 && (
               <p className="mt-6 text-sm text-forest-600">

@@ -86,6 +86,9 @@ export const en: typeof vi = {
     overview: "Overview",
     readMore: "Excerpted (shortened) from Wikipedia under CC BY-SA 4.0. Read the full article",
     onlyOtherLanguage: "No English description yet; showing the Vietnamese one.",
+    aiTranslated: (model: string) => `Machine translation by AI (${model}) from the English Wikipedia article, CC BY-SA 4.0.`,
+    aiOriginal: "Read the English original",
+    translating: "Translating this article into Vietnamese…",
     noDescription: "No description yet.",
     enriching:
       "Gathering the description, photos and conservation status from GBIF, iNaturalist and Wikipedia. This page will update in a few seconds.",

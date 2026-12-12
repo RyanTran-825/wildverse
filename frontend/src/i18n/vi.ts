@@ -84,6 +84,10 @@ export const vi = {
     overview: "Giới thiệu",
     readMore: "Trích (có lược bớt) từ Wikipedia, giấy phép CC BY-SA 4.0. Đọc bài đầy đủ",
     onlyOtherLanguage: "Chưa có mô tả tiếng Việt, đang hiển thị bản tiếng Anh.",
+    aiTranslated: (model: string) =>
+      `Bản dịch tự động bằng AI (${model}) từ bài Wikipedia tiếng Anh, giấy phép CC BY-SA 4.0. Có thể chưa hoàn toàn chính xác.`,
+    aiOriginal: "Đọc bản gốc tiếng Anh",
+    translating: "Đang dịch bài viết sang tiếng Việt bằng AI. Trang sẽ tự cập nhật khi xong (thường dưới một phút).",
     noDescription: "Chưa có mô tả.",
     enriching:
       "Đang tổng hợp mô tả, ảnh và tình trạng bảo tồn từ GBIF, iNaturalist và Wikipedia. Trang sẽ tự cập nhật sau vài giây.",

@@ -61,6 +61,11 @@ export type SpeciesDetail = SpeciesSummary & {
   article_vi: { title: string; level: number; text: string }[] | null;
   article_en: { title: string; level: number; text: string }[] | null;
   article_pending: boolean; // backend đang lấy thêm nội dung, trang nên tự làm mới
+  // Bản dịch máy sang tiếng Việt (Claude) khi thiếu bài tiếng Việt
+  article_vi_ai: { title: string; level: number; text: string }[] | null;
+  description_vi_ai: string | null;
+  translation_model: string | null;
+  translation_pending: boolean;
   inat_taxon_id: number | null;
   wikidata_id: string | null;
   names: { name: string; language: string; is_preferred: boolean; is_synonym: boolean; source: string }[];
@@ -113,8 +118,10 @@ export function listSpecies(params: {
   return getJson<SpeciesList>(`/api/v1/species?${query}`);
 }
 
-export function getSpecies(slug: string) {
-  return getJson<SpeciesDetail>(`/api/v1/species/${encodeURIComponent(slug)}`);
+// lang: ngôn ngữ trang đang xem. Trang tiếng Việt của loài thiếu bài tiếng Việt thì backend dịch.
+export function getSpecies(slug: string, lang?: "vi" | "en") {
+  const query = lang ? `?lang=${lang}` : "";
+  return getJson<SpeciesDetail>(`/api/v1/species/${encodeURIComponent(slug)}${query}`);
 }
 
 export function getSpeciesStats() {

@@ -29,6 +29,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.etl.http import CachedClient
 from app.etl.load_species import (
     CACHE_DIR,
@@ -60,6 +61,12 @@ from app.etl.sources import (
     wikidata_lookup,
     wikipedia_article,
     wikipedia_summary,
+)
+from app.etl.translate import (
+    ModelCaller,
+    default_caller,
+    translate_article,
+    translation_enabled,
 )
 from app.models import ConservationAssessment, Species
 
@@ -451,3 +458,99 @@ def run_enrichment(
     finally:
         with _state_lock:
             _pending.discard(species_id)
+
+
+# ---------------------------------------------------------------- dịch sang tiếng Việt (AI)
+#
+# Loài chưa có bài tiếng Việt (hoặc bài tiếng Việt quá ngắn so với bản tiếng Anh): dịch bài tiếng
+# Anh bằng AI (Gemini hoặc Claude, xem app/etl/translate.py), chạy nền khi có người mở trang
+# tiếng Việt của loài. Kết quả lưu ở cột riêng.
+
+TRANSLATE_WORKERS = 2
+MIN_EN_CHARS = 200  # bài tiếng Anh quá ngắn thì không đáng gọi mô hình
+_translate_executor = ThreadPoolExecutor(TRANSLATE_WORKERS, thread_name_prefix="translate")
+_translating: set[uuid.UUID] = set()
+_translate_failed_at: dict[uuid.UUID, float] = {}
+_translate_budget: dict[str, int] = {}  # ngày (YYYY-MM-DD) -> số bài đã dịch
+
+
+def _content_length(article: list | None, description: str | None) -> int:
+    if article:
+        return sum(len(s.get("title", "")) + len(s.get("text", "")) for s in article)
+    return len(description or "")
+
+
+def needs_translation(species: Species) -> bool:
+    """Có bài tiếng Anh đủ dài, chưa có bản dịch, và nội dung tiếng Việt thiếu hoặc quá ngắn."""
+    if not translation_enabled() or species.article_vi_ai or species.description_vi_ai:
+        return False
+    en = _content_length(species.article_en, species.description_en)
+    vi = _content_length(species.article_vi, species.description_vi)
+    return en >= MIN_EN_CHARS and vi * 3 < en
+
+
+def translation_pending(species_id: uuid.UUID) -> bool:
+    with _state_lock:
+        return species_id in _translating
+
+
+def schedule_translation(species_id: uuid.UUID) -> bool:
+    """False nếu đang dịch, vừa lỗi, hoặc đã hết hạn mức dịch trong ngày."""
+    today = datetime.now(UTC).date().isoformat()
+    limit = get_settings().translate_daily_limit
+    with _state_lock:
+        if species_id in _translating:
+            return False
+        if time.monotonic() - _translate_failed_at.get(species_id, -RETRY_AFTER_S) < RETRY_AFTER_S:
+            return False
+        if _translate_budget.get(today, 0) >= limit:
+            return False
+        if today not in _translate_budget:
+            _translate_budget.clear()  # sang ngày mới: đếm lại
+        _translate_budget[today] = _translate_budget.get(today, 0) + 1
+        _translating.add(species_id)
+        return True
+
+
+def submit_translation(species_id: uuid.UUID, session_factory: Callable[[], Session]) -> None:
+    _translate_executor.submit(run_translation, species_id, session_factory)
+
+
+def run_translation(
+    species_id: uuid.UUID,
+    session_factory: Callable[[], Session],
+    caller: tuple[ModelCaller, str] | None = None,
+) -> None:
+    try:
+        with session_factory() as db:
+            species = db.get(Species, species_id)
+            if species is None or not needs_translation(species):
+                return
+            call, model = caller or default_caller()
+            started = time.monotonic()
+            result = translate_article(
+                call,
+                model,
+                species.scientific_name,
+                [n.name for n in species.names if n.language == "vi"],
+                species.description_en,
+                species.article_en,
+            )
+            species.article_vi_ai = result.sections
+            species.description_vi_ai = result.description
+            species.translation_model = result.model
+            species.translated_at = datetime.now(UTC)
+            db.commit()
+            log.info(
+                "Dịch %s sang tiếng Việt bằng %s (%.1fs)",
+                species.scientific_name,
+                model,
+                time.monotonic() - started,
+            )
+    except Exception:
+        log.exception("Dịch loài %s thất bại", species_id)
+        with _state_lock:
+            _translate_failed_at[species_id] = time.monotonic()
+    finally:
+        with _state_lock:
+            _translating.discard(species_id)

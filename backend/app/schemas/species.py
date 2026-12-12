@@ -99,6 +99,11 @@ class SpeciesDetail(SpeciesSummary):
     article_en: list[ArticleSection] | None = None
     # true: backend đang lấy thêm nội dung chạy nền, trang nên tự làm mới
     article_pending: bool = False
+    # Bản dịch máy sang tiếng Việt (Claude) khi thiếu bài tiếng Việt; giao diện ghi rõ là bản dịch
+    article_vi_ai: list[ArticleSection] | None = None
+    description_vi_ai: str | None = None
+    translation_model: str | None = None
+    translation_pending: bool = False
     inat_taxon_id: int | None
     wikidata_id: str | None
     names: list[NameOut]

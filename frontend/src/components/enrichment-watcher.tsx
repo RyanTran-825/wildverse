@@ -9,7 +9,7 @@ const INTERVAL_MS = 2500;
 const MAX_TRIES = 16; // ~40 giây; nguồn chậm hơn thì người xem tự tải lại trang
 
 // Không truyền message thì chỉ tự làm mới, không hiện gì (dùng ở trang danh sách).
-export function EnrichmentWatcher({ message }: { message?: string }) {
+export function EnrichmentWatcher({ message, maxTries = MAX_TRIES }: { message?: string; maxTries?: number }) {
   const router = useRouter();
 
   useEffect(() => {
@@ -17,10 +17,10 @@ export function EnrichmentWatcher({ message }: { message?: string }) {
     const timer = setInterval(() => {
       tries += 1;
       router.refresh(); // lấy lại Server Component, không tải lại cả trang
-      if (tries >= MAX_TRIES) clearInterval(timer);
+      if (tries >= maxTries) clearInterval(timer);
     }, INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [router]);
+  }, [router, maxTries]);
 
   if (!message) return null;
   return (

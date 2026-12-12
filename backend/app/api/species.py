@@ -72,6 +72,11 @@ def get_enrichment_runner() -> Callable[[uuid.UUID], None]:
     return lambda species_id: enrich.submit(species_id, SessionLocal)
 
 
+def get_translation_runner() -> Callable[[uuid.UUID], None]:
+    """Hàm đưa một loài vào hàng dịch sang tiếng Việt (trả về ngay). Test thay bằng bản giả."""
+    return lambda species_id: enrich.submit_translation(species_id, SessionLocal)
+
+
 def get_cover_runner() -> Callable[[uuid.UUID], None]:
     """Hàm đưa một loài vào hàng lấy ảnh bìa (trả về ngay). Dependency: test thay bằng bản giả."""
     return lambda species_id: enrich.submit_cover(species_id, SessionLocal)
@@ -187,6 +192,10 @@ def get_species(
     db: DbSession,
     background: BackgroundTasks,
     runner: Annotated[Callable[[uuid.UUID], None], Depends(get_enrichment_runner)],
+    translator: Annotated[Callable[[uuid.UUID], None], Depends(get_translation_runner)],
+    lang: Annotated[
+        str | None, Query(pattern="^(vi|en)$", description="Ngôn ngữ trang đang xem")
+    ] = None,
 ) -> SpeciesDetail:
     species = db.scalar(
         select(Species)
@@ -202,8 +211,17 @@ def get_species(
         raise HTTPException(status_code=404, detail="Không tìm thấy loài")
 
     # Loài chỉ có tên (hoặc chưa có toàn văn Wikipedia): lấy nội dung sau khi đã trả response
-    if enrich.needs_work(species) and enrich.schedule(species.id):
+    pending = enrich.needs_work(species)
+    if pending and enrich.schedule(species.id):
         background.add_task(runner, species.id)
+    # Trang tiếng Việt mà loài thiếu bài tiếng Việt: dịch bài tiếng Anh (sau khi đã có bài đó)
+    if (
+        lang == "vi"
+        and not pending
+        and enrich.needs_translation(species)
+        and enrich.schedule_translation(species.id)
+    ):
+        background.add_task(translator, species.id)
 
     summary = to_summary(species)
     return SpeciesDetail(
@@ -217,7 +235,11 @@ def get_species(
         wikipedia_url_en=species.wikipedia_url_en,
         article_vi=species.article_vi,
         article_en=species.article_en,
-        article_pending=enrich.needs_work(species),
+        article_pending=pending,
+        article_vi_ai=species.article_vi_ai,
+        description_vi_ai=species.description_vi_ai,
+        translation_model=species.translation_model,
+        translation_pending=enrich.translation_pending(species.id),
         inat_taxon_id=species.inat_taxon_id,
         wikidata_id=species.wikidata_id,
         names=[NameOut.model_validate(n) for n in species.names],

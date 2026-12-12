@@ -63,6 +63,11 @@ class Species(UUIDPrimaryKey, Timestamps, Base):
     article_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Phiên bản cách lấy nội dung (xem CONTENT_VERSION trong app/etl/enrich.py)
     content_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Bản dịch máy (Claude) từ bài tiếng Anh, khi thiếu bài tiếng Việt. Không ghi đè bài gốc.
+    article_vi_ai: Mapped[list | None] = mapped_column(JSONB)
+    description_vi_ai: Mapped[str | None] = mapped_column(Text)
+    translation_model: Mapped[str | None] = mapped_column(String(60))
+    translated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     is_cv_supported: Mapped[bool] = mapped_column(Boolean, default=False)
     # stub (chỉ có tên) | published (đã có mô tả) | draft
