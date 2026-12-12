@@ -262,7 +262,10 @@ function GridSkeleton() {
   return (
     <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
       {Array.from({ length: 8 }, (_, i) => (
-        <div key={i} className="aspect-[3/4] animate-pulse rounded-2xl bg-forest-100" />
+        <div
+          key={i}
+          className="aspect-[3/4] animate-pulse rounded-tl-[2.25rem] rounded-tr-md rounded-br-[2.25rem] rounded-bl-md bg-forest-100/80"
+        />
       ))}
     </div>
   );

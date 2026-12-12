@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { PlateCredit } from "@/components/annotated-plate";
 import { ConservationBadge } from "@/components/conservation-badge";
+import { CoverSnakeEye } from "@/components/cover-snake-eye";
 import { FeaturedTreeShowcase } from "@/components/featured-tree-showcase";
 import { SpeciesMapLoader } from "@/components/species-map-loader";
 import { COVER_PLATE, PLATES } from "@/data/plates";
@@ -35,6 +36,7 @@ export default async function Home() {
           // Màn hình dọc (điện thoại) bị cắt hai bên: chọn vị trí khung để đầu rắn vẫn nằm trong ảnh
           className="object-cover object-[40%_center] lg:object-center"
         />
+        <CoverSnakeEye />
         {/* Lớp phủ: tối dần từ trái sang phải và ở mép dưới, để chữ trắng luôn đọc rõ */}
         <div className="pointer-events-none absolute inset-0 bg-black/35 lg:bg-transparent lg:bg-gradient-to-r lg:from-black/70 lg:via-black/25 lg:to-transparent" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/60 to-transparent" />
